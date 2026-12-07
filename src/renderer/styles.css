@@ -3572,3 +3572,30 @@ kbd {
     background: var(--bg-secondary, rgba(0, 0, 0, 0.04));
     font-size: 0.88rem;
 }
+
+/* Cartões de crédito */
+.entry-item-icon.badge-card,
+.grid-card-icon.badge-card,
+.detail-type-icon.badge-card {
+    background: var(--success-light);
+    color: var(--success-color);
+}
+
+.card-brand-badge {
+    align-self: center;
+    min-width: 5.5rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+#entry-card-number-hint.card-warning { color: var(--warning-color); }
+
+.card-row { margin-top: 0.75rem; flex-wrap: wrap; }
+
+.card-expiry { display: flex; gap: 0.5rem; }
+.card-expiry .input-field { margin-bottom: 0; min-width: 0; }
+
+.card-number-display { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.05em; }
+.card-expired { color: var(--danger-color); font-weight: 600; }

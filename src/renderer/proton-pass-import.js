@@ -8,6 +8,10 @@
 
 // Mensagens de erro traduzidas no renderer (tr); nos testes em Node, português.
 // Os textos gravados no cofre durante a importação não são traduzidos.
+// No renderer vem do card-utils.js (script carregado antes); nos testes, do require.
+const cardFieldsFromProton = (typeof cardFieldsFrom === 'function')
+    ? cardFieldsFrom
+    : require('./card-utils').cardFieldsFrom;
 const trProton = (typeof tr === 'function') ? tr
     : (texto, vars) => (vars ? texto.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : texto);
 
@@ -251,10 +255,19 @@ function convertProtonPassToMySecrets(proton, gerarId) {
                 resultado.push(nota('alias', alias ? '[Alias]\nE-mail: ' + alias : '', { username: alias }));
 
             } else if (dados.type === 'creditCard') {
-                resultado.push(nota('cartao', paresParaNota('Cartao', conteudo, [
-                    ['cardholderName', 'Titular'], ['cardType', 'Bandeira'], ['number', 'Numero'],
-                    ['expirationDate', 'Validade'], ['verificationCode', 'CVV'], ['pin', 'PIN']
-                ]), { username: conteudo.cardholderName || '' }));
+                const cartao = cardFieldsFromProton({
+                    holder: conteudo.cardholderName, number: conteudo.number,
+                    expiry: conteudo.expirationDate, cvv: conteudo.verificationCode, pin: conteudo.pin
+                });
+                resultado.push(Object.assign({}, base, {
+                    id: gerarId(),
+                    title: nome,
+                    type: 'card',
+                    url: '',
+                    username: '',
+                    password: '',
+                    notes: notaBase
+                }, cf.length ? { customFields: cf } : {}, cartao));
 
             } else if (dados.type === 'identity') {
                 resultado.push(nota('identidade', paresParaNota('Identidade', conteudo, [

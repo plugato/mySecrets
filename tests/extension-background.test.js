@@ -10,7 +10,10 @@ const { matchUrl } = require('../mcp-server/core');
 const VAULT = [
   { id: 'gh', type: 'login', title: 'GitHub', url: 'https://github.com', username: 'eu', password: 'senha-gh' },
   { id: 'gh2fa', type: 'mfa', title: 'GitHub 2FA', url: 'https://github.com' },
-  { id: 'gl', type: 'login', title: 'GitLab', url: 'https://gitlab.com', username: 'eu', password: 'senha-gl' }
+  { id: 'gl', type: 'login', title: 'GitLab', url: 'https://gitlab.com', username: 'eu', password: 'senha-gl' },
+  // Duas entradas do mesmo usuário no mesmo site (uma velha, uma atual)
+  { id: 'nf-velha', type: 'login', title: 'Netflix antiga', url: 'https://netflix.com', username: 'eu', password: 'antiga' },
+  { id: 'nf', type: 'login', title: 'Netflix', url: 'https://netflix.com', username: 'eu', password: 'atual' }
 ];
 
 function setup() {
@@ -43,13 +46,20 @@ function setup() {
   // Servidor do app simulado: responde as ferramentas usadas pela extensão
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
+    if (body.method && body.method.startsWith('mysecrets/card_')) {
+      rpcCalls.push({ name: body.method, args: body.params });
+      const result = body.method === 'mysecrets/card_list'
+        ? { cards: [{ id: 'c1', title: 'Nubank', brand: 'mastercard', last4: '4444' }] }
+        : { id: 'c1', number: '5555555555554444', holder: 'EU', expMonth: '02', expYear: '2099', cvv: '321' };
+      return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: body.id, result }) };
+    }
     const { name, arguments: args } = body.params;
     rpcCalls.push({ name, args });
     let data;
     if (name === 'vault_status') data = { accessible: true };
     else if (name === 'match_url') {
       const r = matchUrl(VAULT, args.url, { types: args.types });
-      data = { count: r.length, results: r.map(({ id, title, type, url }) => ({ id, title, type, url })) };
+      data = { count: r.length, results: r.map(({ id, title, type, url, username }) => ({ id, title, type, url, username })) };
     } else if (name === 'get_credentials') data = { ...VAULT.find((e) => e.id === args.id) };
     else if (name === 'get_otp') data = { id: args.id, code: '123456' };
     else data = {};
@@ -176,4 +186,98 @@ test('passkeys: o nome do erro do app chega à página; criar repassa só os cam
   const p = env.passkeyCalls.find((c) => c.method === 'mysecrets/passkey_create').params;
   assert.deepStrictEqual(Object.keys(p).sort(), ['challenge', 'excludeCredentials', 'origin', 'rpId', 'rpName', 'user']);
   assert.strictEqual(p.origin, 'https://login.exemplo.com.br');
+});
+
+// ===== Oferecer salvar / atualizar =====
+
+const NETFLIX = { tab: { id: 1, url: 'https://netflix.com/login' }, frameId: 0 };
+const enviar = (env, extra) => ask(env.listeners, { type: 'login_submitted', url: 'https://netflix.com/login', username: 'eu', ...extra }, NETFLIX);
+const prompts = (env) => env.sent.filter((s) => s.msg.type === 'show_save_prompt');
+
+test('salvar: mesma senha de qualquer entrada do usuário não pergunta nada', async () => {
+  const env = setup();
+  await loadBackground();
+  for (const password of ['atual', 'antiga']) {
+    const r = await enviar(env, { password, kind: 'login' });
+    assert.strictEqual(r.success, true, r.error);
+    assert.ok(!r.deferred);
+  }
+  assert.deepStrictEqual(prompts(env), []);
+  const p = await ask(env.listeners, { type: 'get_pending_save' }, NETFLIX);
+  assert.strictEqual(p.prompt, null);
+});
+
+test('salvar: senha diferente no login comum só pergunta depois que o login deu certo', async () => {
+  const env = setup();
+  await loadBackground();
+  const r = await enviar(env, { password: 'outra', kind: 'login' });
+  assert.strictEqual(r.deferred, true);
+  assert.deepStrictEqual(prompts(env), [], 'nada aparece enquanto o formulário está na tela');
+  const p = await ask(env.listeners, { type: 'get_pending_save' }, NETFLIX);
+  assert.strictEqual(p.prompt.mode, 'update');
+  assert.strictEqual(p.prompt.afterLogin, true);
+  assert.strictEqual(p.prompt.password, undefined, 'a página nunca vê a senha');
+});
+
+test('salvar: tela de troca de senha pergunta na hora', async () => {
+  const env = setup();
+  await loadBackground();
+  const r = await enviar(env, { password: 'nova', kind: 'change' });
+  assert.ok(!r.deferred);
+  assert.strictEqual(prompts(env).length, 1);
+  assert.strictEqual(prompts(env)[0].msg.prompt.mode, 'update');
+  assert.strictEqual(prompts(env)[0].msg.prompt.afterLogin, false);
+});
+
+test('salvar: envio com a senha certa apaga a pergunta pendente de um envio anterior', async () => {
+  const env = setup();
+  await loadBackground();
+  await enviar(env, { password: 'atu', kind: 'login' }); // capturada pela metade
+  await enviar(env, { password: 'atual', kind: 'login' });
+  const p = await ask(env.listeners, { type: 'get_pending_save' }, NETFLIX);
+  assert.strictEqual(p.prompt, null);
+});
+
+// ===== Cartões =====
+
+const LOJA = 'https://loja.exemplo.com/checkout';
+const frame = (frameId, url = LOJA) => ({ tab: { id: 1, url: LOJA }, frameId, url });
+
+test('cartão: lista abre no frame principal e o cartão vai só aos frames com campos', async () => {
+  const env = setup();
+  env.tabs.set(1, { id: 1, url: LOJA });
+  await loadBackground();
+  // Frame principal e o iframe do processador de pagamento têm campos de cartão
+  await ask(env.listeners, { type: 'card_frame' }, frame(0));
+  await ask(env.listeners, { type: 'card_frame' }, frame(7, 'https://js.pagamentos.com/campo'));
+  // Anúncio de terceiros com campos de cartão falsos
+  await ask(env.listeners, { type: 'card_frame' }, frame(9, 'https://anuncio.com/x'));
+
+  const pick = await ask(env.listeners, { type: 'card_pick' }, frame(7, 'https://js.pagamentos.com/campo'));
+  assert.strictEqual(pick.success, true, pick.error);
+  const lista = env.sent.find((s) => s.msg.type === 'show_card_picker');
+  assert.deepStrictEqual(lista.opts, { frameId: 0 });
+  assert.ok(!JSON.stringify(lista.msg).includes('5555555555554444'), 'a lista não tem o número');
+
+  const fill = await ask(env.listeners, { type: 'card_fill', id: 'c1' }, frame(0));
+  assert.strictEqual(fill.success, true, fill.error);
+  const envios = env.sent.filter((s) => s.msg.type === 'fill_card');
+  assert.deepStrictEqual(envios.map((s) => s.opts.frameId).sort(), [0, 7], 'a página e o processador; o anúncio não');
+  assert.strictEqual(envios[0].msg.card.number, '5555555555554444');
+  assert.deepStrictEqual(envios.map((s) => s.msg.origin).sort(), ['https://js.pagamentos.com', 'https://loja.exemplo.com']);
+  assert.strictEqual(envios[0].msg.card.pin, undefined);
+});
+
+test('cartão: escolha vinda de um iframe e página http são recusadas', async () => {
+  const env = setup();
+  env.tabs.set(1, { id: 1, url: LOJA });
+  await loadBackground();
+  await ask(env.listeners, { type: 'card_frame' }, frame(3, 'https://anuncio.com/x'));
+  const iframe = await ask(env.listeners, { type: 'card_fill', id: 'c1' }, frame(3, 'https://anuncio.com/x'));
+  assert.strictEqual(iframe.success, false);
+  assert.ok(!env.rpcCalls.some((c) => c.name === 'mysecrets/card_get'), 'nada foi pedido ao app');
+
+  env.tabs.set(1, { id: 1, url: 'http://loja.exemplo.com/checkout' });
+  const http = await ask(env.listeners, { type: 'card_pick' }, { tab: { id: 1 }, frameId: 0, url: 'http://loja.exemplo.com/checkout' });
+  assert.strictEqual(http.success, false);
 });

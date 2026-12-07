@@ -177,6 +177,9 @@ function setupEventListeners() {
     
     // Tipo de entrada
     entryType.addEventListener('change', handleEntryTypeChange);
+
+    // Cartão: agrupa os dígitos e mostra a bandeira enquanto digita
+    entryCardNumber.addEventListener('input', handleCardNumberInput);
     
     // Algoritmo MFA
     entryMfaAlgorithm.addEventListener('change', handleMfaAlgorithmChange);

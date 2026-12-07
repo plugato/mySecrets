@@ -140,11 +140,18 @@ test('servidor: preflight, token e bloqueio de página web', async (t) => {
 test('saveDecision: novo, conferir senha, sem usuário', async () => {
   const { saveDecision } = await lib;
   const logins = [{ id: '1', username: 'Eu@Exemplo.com' }, { id: '2', username: 'outro' }];
-  assert.deepStrictEqual(saveDecision(logins, ' eu@exemplo.com '), { mode: 'check', id: '1' });
+  assert.deepStrictEqual(saveDecision(logins, ' eu@exemplo.com '), { mode: 'check', id: '1', ids: ['1'] });
   assert.deepStrictEqual(saveDecision(logins, 'novo'), { mode: 'new' });
   assert.deepStrictEqual(saveDecision([], 'eu'), { mode: 'new' });
-  assert.deepStrictEqual(saveDecision([{ id: '9', username: 'x' }], ''), { mode: 'check', id: '9' });
-  assert.deepStrictEqual(saveDecision(logins, ''), { mode: 'new' });
+  assert.deepStrictEqual(saveDecision([], ''), { mode: 'new' });
+  assert.deepStrictEqual(saveDecision([{ id: '9', username: 'x' }], ''), { mode: 'check', id: '9', ids: ['9'] });
+  assert.deepStrictEqual(saveDecision(logins, ''), { mode: 'compare', id: '1', ids: ['1', '2'] });
+});
+
+test('saveDecision: entradas duplicadas do mesmo usuário são todas comparadas', async () => {
+  const { saveDecision } = await lib;
+  const logins = [{ id: 'velha', username: 'eu' }, { id: 'nova', username: 'EU' }, { id: 'x', username: 'outro' }];
+  assert.deepStrictEqual(saveDecision(logins, 'eu'), { mode: 'check', id: 'velha', ids: ['velha', 'nova'] });
 });
 
 test('displayHost: tira www e ignora páginas internas', async () => {

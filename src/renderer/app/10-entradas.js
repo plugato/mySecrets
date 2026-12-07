@@ -6,7 +6,8 @@ const TYPE_ICONS = {
     mfa: 'security',
     token: 'key',
     note: 'note',
-    passkey: 'passkey'
+    passkey: 'passkey',
+    card: 'credit_card'
 };
 
 const TYPE_LABELS = {
@@ -14,10 +15,12 @@ const TYPE_LABELS = {
     mfa: tr('MFA'),
     token: tr('Token'),
     note: tr('Nota'),
-    passkey: tr('Passkey')
+    passkey: tr('Passkey'),
+    card: tr('Cartão')
 };
 
 function entrySubtitle(entry) {
+    if (entry.type === 'card') return [cardSummary(entry), cardExpiryLabel(entry)].filter(Boolean).join(' · ');
     return entry.username || entry.url ||
            (entry.type === 'token' ? (entry.tokenType ? tr("Token {0}", { 0: String(entry.tokenType).toUpperCase() }) : tr('Token')) : '') ||
            (entry.type === 'note' ? tr('Nota segura') : '');
@@ -56,6 +59,12 @@ function createGridCard(entry) {
             quickCopyHTML += `
             <button class="grid-card-btn-secondary" data-action="copy-mfa" title="${escapeHtml(tr("Copiar código MFA"))}">
                 <span class="material-symbols-outlined">pin</span>
+            </button>`;
+        }
+        if (entry.type === 'card' && entry.cardNumber) {
+            quickCopyHTML += `
+            <button class="grid-card-btn-secondary" data-action="copy-card" title="${escapeHtml(tr("Copiar número do cartão"))}">
+                <span class="material-symbols-outlined">credit_card</span>
             </button>`;
         }
         if (entry.type === 'token' && entry.token) {
@@ -132,6 +141,10 @@ function createGridCard(entry) {
     bind('copy-password', () => {
         copyToClipboard(entry.password, tr('Senha copiada'));
         flashCopied('copy-password');
+    });
+    bind('copy-card', () => {
+        copyToClipboard(cardDigits(entry.cardNumber), tr('Número do cartão copiado'));
+        flashCopied('copy-card');
     });
     bind('copy-token', () => {
         copyToClipboard(entry.token, tr('Token copiado'));
@@ -388,6 +401,34 @@ async function renderEntryDetails(entry) {
                 <span class="detail-label"></span>
                 <div class="detail-value"><small>${escapeHtml(tr("A chave da passkey fica só no cofre: não pode ser vista, copiada nem editada. Para trocar, exclua e crie outra no site."))}</small></div>
             </div>`;
+    } else if (entry.type === 'card') {
+        // Número e códigos ficam ocultos; "Mostrar" revela só o número
+        const linha = (rotulo, conteudo) => `
+            <div class="detail-row">
+                <span class="detail-label">${escapeHtml(rotulo)}</span>
+                <div class="detail-value">${conteudo}</div>
+            </div>`;
+        const marca = CARD_BRANDS[entry.cardBrand] || '';
+        if (entry.cardHolder) {
+            detailsHTML += linha(tr('Titular:'), `<span>${escapeHtml(entry.cardHolder)}</span>${copyBtnHTML(entry.cardHolder)}`);
+        }
+        if (entry.cardNumber) {
+            const digitos = cardDigits(entry.cardNumber);
+            detailsHTML += linha(tr('Número:'), `
+                <span class="card-number-display" data-card-number data-masked="${escapeHtml(maskCardNumber(digitos))}">${escapeHtml(maskCardNumber(digitos))}</span>
+                <button class="btn btn-secondary" data-action="reveal-card">${escapeHtml(tr('Mostrar'))}</button>
+                ${copyBtnHTML(digitos)}`);
+        }
+        if (marca) detailsHTML += linha(tr('Bandeira:'), `<span>${escapeHtml(marca)}</span>`);
+        const validade = cardExpiryLabel(entry);
+        if (validade) {
+            const vencido = cardExpired(entry);
+            detailsHTML += linha(tr('Validade:'), `
+                <span class="${vencido ? 'card-expired' : ''}">${escapeHtml(validade)}${vencido ? escapeHtml(tr(' (Vencido)')) : ''}</span>
+                ${copyBtnHTML(validade)}`);
+        }
+        if (entry.cardCvv) detailsHTML += linha(tr('CVV:'), `<span>•••</span>${copyBtnHTML(entry.cardCvv)}`);
+        if (entry.cardPin) detailsHTML += linha(tr('Senha do cartão:'), `<span>••••</span>${copyBtnHTML(entry.cardPin)}`);
     } else if (entry.type === 'token') {
         if (entry.token) {
             copyValues.push(entry.token);
@@ -598,6 +639,14 @@ async function renderEntryDetails(entry) {
     bindAction('hotp-next', () => updateHOTPCounter(entry.id));
     bindAction('toggle-favorite', () => toggleFavorite(entry.id));
     bindAction('attach', () => attachFilesToEntry(entry.id));
+    bindAction('reveal-card', () => {
+        const el = entryDetails.querySelector('[data-card-number]');
+        const btn = entryDetails.querySelector('[data-action="reveal-card"]');
+        if (!el || !btn) return;
+        const oculto = el.textContent === el.dataset.masked;
+        el.textContent = oculto ? formatCardNumber(entry.cardNumber) : el.dataset.masked;
+        btn.textContent = oculto ? tr('Ocultar') : tr('Mostrar');
+    });
     entryDetails.querySelectorAll('[data-att-save]').forEach(el => {
         el.addEventListener('click', (e) => { e.stopPropagation(); downloadAttachment(entry.id, el.dataset.attSave); });
     });
@@ -750,6 +799,13 @@ function populateForm(entry) {
     entryTokenType.value = entry.tokenType || 'api';
     entryTokenExpires.value = entry.tokenExpires || '';
     entryNotes.value = entry.notes || '';
+    entryCardHolder.value = entry.cardHolder || '';
+    entryCardNumber.value = formatCardNumber(entry.cardNumber || '');
+    entryCardExpMonth.value = entry.cardExpMonth || '';
+    entryCardExpYear.value = entry.cardExpYear || '';
+    entryCardCvv.value = entry.cardCvv || '';
+    entryCardPin.value = entry.cardPin || '';
+    handleCardNumberInput();
     
     handleEntryTypeChange();
     
@@ -897,6 +953,22 @@ function applyOtpauthToForm(raw) {
     return true;
 }
 
+/**
+ * Número do cartão: agrupa os dígitos, mostra a bandeira e avisa se o dígito
+ * verificador não confere (só avisa; o número é salvo assim mesmo).
+ */
+function handleCardNumberInput() {
+    const digitos = cardDigits(entryCardNumber.value).slice(0, 19);
+    const formatado = formatCardNumber(digitos);
+    if (entryCardNumber.value !== formatado) entryCardNumber.value = formatado;
+    const marca = detectCardBrand(digitos);
+    document.getElementById('entry-card-brand-label').textContent = CARD_BRANDS[marca] || '';
+    const dica = document.getElementById('entry-card-number-hint');
+    const suspeito = digitos.length >= 12 && !luhnValid(digitos);
+    dica.textContent = suspeito ? tr('Confira o número: o dígito verificador não bate.') : '';
+    dica.classList.toggle('card-warning', suspeito);
+}
+
 function handleEntryTypeChange() {
     const type = entryType.value;
     
@@ -907,6 +979,7 @@ function handleEntryTypeChange() {
     linkedMfaGroup.style.display = type === 'login' ? 'block' : 'none';
     mfaGroup.style.display = type === 'mfa' ? 'block' : 'none';
     tokenGroup.style.display = type === 'token' ? 'block' : 'none';
+    cardGroup.style.display = type === 'card' ? 'block' : 'none';
     
     // Se for login, popular lista de MFA
     if (type === 'login') {

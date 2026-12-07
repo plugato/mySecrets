@@ -18,6 +18,7 @@ import android.service.autofill.InlinePresentation
 import android.service.autofill.SaveCallback
 import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
+import android.view.View
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
@@ -26,6 +27,7 @@ import androidx.annotation.RequiresApi
 import androidx.autofill.inline.v1.InlineSuggestionUi
 import com.mysecrets.app.R
 import com.mysecrets.app.otp.Otp
+import com.mysecrets.app.vault.Card
 import com.mysecrets.app.vault.Vault
 import org.json.JSONObject
 
@@ -87,12 +89,28 @@ class MySecretsAutofillService : AutofillService() {
         val structure = request.fillContexts.lastOrNull()?.structure ?: return callback.onSuccess()
         val form = Structure.parse(structure)
         val pass = form.passwordValue
-        if (pass.isNullOrEmpty()) return callback.onSuccess()
+        if (pass.isNullOrEmpty()) {
+            // Sem senha: talvez um cartão novo digitado no formulário de pagamento
+            val card = form.card?.let { cardToSave(it) } ?: return callback.onSuccess()
+            if (Vault.isUnlocked && cardAlreadySaved(card.number)) return callback.onSuccess()
+            AutofillActivity.pendingCard = card
+            return callback.onSuccess(AutofillActivity.intentSender(this, AutofillActivity.MODE_SAVE_CARD, form, 0))
+        }
+        // Mesma senha já salva para este site/app (e usuário): nada a perguntar
+        if (Vault.isUnlocked && alreadySaved(form, pass)) return callback.onSuccess()
         AutofillActivity.pendingSave = AutofillActivity.PendingSave(form.webDomain, form.packageName, form.usernameValue ?: "", pass)
         callback.onSuccess(AutofillActivity.intentSender(this, AutofillActivity.MODE_SAVE, form, 0))
     }
 
     private fun saveInfo(form: ParsedForm): SaveInfo? {
+        val card = form.card
+        if (form.password == null && card?.number != null) {
+            // Formulário de pagamento: oferece salvar o cartão digitado
+            return SaveInfo.Builder(SaveInfo.SAVE_DATA_TYPE_CREDIT_CARD, arrayOf(card.number.id))
+                .apply { (card.ids - card.number.id).takeIf { it.isNotEmpty() }?.let { setOptionalIds(it.toTypedArray()) } }
+                .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+                .build()
+        }
         val pass = form.password ?: return null
         val type = SaveInfo.SAVE_DATA_TYPE_PASSWORD or (if (form.username != null) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0)
         return SaveInfo.Builder(type, arrayOf(pass))
@@ -107,6 +125,87 @@ class MySecretsAutofillService : AutofillService() {
     } catch (_: Exception) { pkg }
 
     companion object {
+        /** Cartão digitado no formulário (número com 12–19 dígitos), para oferecer salvar. */
+        fun cardToSave(c: CardForm): AutofillActivity.PendingCard? {
+            val numero = Card.digits(c.number?.value)
+            if (numero.length !in 12..19) return null
+            var (mes, ano) = Card.parseExpiry(c.exp?.value)
+            c.exp?.dateValue?.let { ms ->
+                val cal = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+                mes = (cal.get(java.util.Calendar.MONTH) + 1).toString().padStart(2, '0')
+                ano = cal.get(java.util.Calendar.YEAR).toString()
+            }
+            if (mes.isEmpty()) mes = Card.monthFrom(c.expMonth?.value)
+            if (ano.isEmpty()) ano = Card.normalizeExpiry("1", c.expYear?.value ?: "").second
+            return AutofillActivity.PendingCard(numero, c.holder?.value?.trim() ?: "", mes, ano, Card.digits(c.cvv?.value))
+        }
+
+        fun cardAlreadySaved(number: String): Boolean = Vault.entries.value.any {
+            !it.has("deletedAt") && it.optString("type") == "card" && Card.digits(it.optString("cardNumber")) == number
+        }
+
+        /** Cartões do cofre, válidos e favoritos primeiro. */
+        fun cards(): List<JSONObject> = Vault.entries.value
+            .filter { !it.has("deletedAt") && it.optString("type") == "card" && Card.digits(it.optString("cardNumber")).isNotEmpty() }
+            .sortedWith(compareBy<JSONObject> { Card.expired(it) }.thenByDescending { it.optBoolean("favorite") }.thenBy { it.optString("title").lowercase() })
+
+        /** Datasets de cartão: cada um preenche os campos de cartão que a tela tiver. */
+        @SuppressLint("NewApi")
+        fun cardDatasets(ctx: Context, form: ParsedForm, specs: List<InlinePresentationSpec>, maxInline: Int): List<Dataset> {
+            val c = form.card ?: return emptyList()
+            return cards().take(8).mapIndexedNotNull { i, e ->
+                val title = e.optString("title").ifBlank { Card.summary(e) }
+                val sub = listOf(Card.summary(e), Card.expiryLabel(e)).filter { it.isNotBlank() }.joinToString(" · ")
+                val b = Dataset.Builder(presentation(ctx, title, sub))
+                val spec = if (i < maxInline) specs.getOrNull(minOf(i, specs.size - 1)) else null
+                if (spec != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    inlinePresentation(ctx, spec, title, sub, null)?.let { b.setInlinePresentation(it) }
+                }
+                if (fillCard(b, c, e) == 0) null else b.build()
+            }
+        }
+
+        /** Põe os valores do cartão [e] nos campos; devolve quantos preencheu. */
+        fun fillCard(b: Dataset.Builder, c: CardForm, e: JSONObject): Int {
+            var n = 0
+            fun put(f: CardField?, v: AutofillValue?) { if (f != null && v != null) { b.setValue(f.id, v); n++ } }
+            fun text(f: CardField?, s: String) = f?.takeIf { it.type == View.AUTOFILL_TYPE_TEXT && s.isNotEmpty() }?.let { AutofillValue.forText(s) }
+            val mes = e.optString("cardExpMonth")
+            val ano = e.optString("cardExpYear")
+            put(c.number, text(c.number, Card.digits(e.optString("cardNumber"))))
+            put(c.holder, text(c.holder, e.optString("cardHolder")))
+            put(c.cvv, text(c.cvv, e.optString("cardCvv")))
+            if (mes.isNotEmpty() && ano.isNotEmpty()) {
+                c.exp?.let { f ->
+                    put(f, when (f.type) {
+                        View.AUTOFILL_TYPE_DATE -> java.util.Calendar.getInstance().apply { clear(); set(ano.toInt(), mes.toInt() - 1, 1, 12, 0) }.let { AutofillValue.forDate(it.timeInMillis) }
+                        View.AUTOFILL_TYPE_LIST -> f.options.map { it.trim() }.indexOfFirst { it == "$mes/${ano.takeLast(2)}" || it == "$mes/$ano" }.takeIf { it >= 0 }?.let { AutofillValue.forList(it) }
+                        else -> AutofillValue.forText(Card.expiryText(mes, ano, f.maxLength, f.hint))
+                    })
+                }
+                c.expMonth?.let { f ->
+                    put(f, if (f.type == View.AUTOFILL_TYPE_LIST) Card.monthIndex(f.options, mes)?.let { AutofillValue.forList(it) } else AutofillValue.forText(mes))
+                }
+                c.expYear?.let { f ->
+                    put(f, if (f.type == View.AUTOFILL_TYPE_LIST) Card.yearIndex(f.options, ano)?.let { AutofillValue.forList(it) }
+                        else AutofillValue.forText(if (f.maxLength == 2) ano.takeLast(2) else ano))
+                }
+            }
+            return n
+        }
+
+        /**
+         * Alguma entrada deste site/app já tem essa senha (com o mesmo usuário,
+         * quando a tela tem usuário) — inclusive entradas duplicadas.
+         */
+        fun alreadySaved(form: ParsedForm, password: String): Boolean {
+            val user = form.usernameValue?.trim().orEmpty()
+            return Vault.entries.value.any { e ->
+                Structure.score(e, form) > 0 && e.optString("password") == password &&
+                    (user.isEmpty() || e.optString("username").trim().equals(user, true))
+            }
+        }
+
         /** App nativo (não navegador): sites que só casam pelo nome do pacote e ainda não foram consultados. */
         fun pendingAssetLinks(ctx: Context, form: ParsedForm): List<String> {
             if (form.packageName in Structure.BROWSERS) return emptyList()
@@ -123,6 +222,8 @@ class MySecretsAutofillService : AutofillService() {
 
         /** Datasets das entradas que combinam com a tela + "Procurar no MySecrets". */
         fun buildDatasets(ctx: Context, form: ParsedForm, specs: List<InlinePresentationSpec>, maxInline: Int): List<Dataset> {
+            // Formulário de pagamento: cartões em vez de logins
+            if (form.wantsCards) return cardDatasets(ctx, form, specs, maxInline)
             val links = { host: String -> AssetLinks.cached(ctx, host, form.packageName) }
             val matches = Vault.entries.value
                 .map { it to Structure.score(it, form, links) }
@@ -142,7 +243,7 @@ class MySecretsAutofillService : AutofillService() {
             // Item para escolher qualquer entrada do cofre
             val sender = AutofillActivity.intentSender(ctx, AutofillActivity.MODE_PICK, form, 0)
             val b = Dataset.Builder(presentation(ctx, ctx.getString(R.string.autofill_search), form.webDomain ?: ""))
-            form.ids.forEach { b.setValue(it, null) }
+            form.loginIds.forEach { b.setValue(it, null) }
             b.setAuthentication(sender)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && specs.isNotEmpty() && maxInline > 0) {
                 inlinePresentation(ctx, specs.last(), ctx.getString(R.string.autofill_search), null, sender)?.let { b.setInlinePresentation(it) }
@@ -155,7 +256,7 @@ class MySecretsAutofillService : AutofillService() {
         fun confirmDataset(ctx: Context, form: ParsedForm, e: JSONObject, title: String, sub: String, spec: InlinePresentationSpec?): Dataset {
             val sender = AutofillActivity.intentSender(ctx, AutofillActivity.MODE_CONFIRM, form, 0, e.optString("id"))
             val b = Dataset.Builder(presentation(ctx, title, sub))
-            form.ids.forEach { b.setValue(it, null) }
+            form.loginIds.forEach { b.setValue(it, null) }
             b.setAuthentication(sender)
             if (spec != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 inlinePresentation(ctx, spec, title, sub, sender)?.let { b.setInlinePresentation(it) }

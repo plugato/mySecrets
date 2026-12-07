@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
@@ -78,11 +79,12 @@ fun typeIcon(type: String): ImageVector = when (type) {
     "token" -> Icons.Default.Token
     "note" -> Icons.AutoMirrored.Filled.StickyNote2
     "passkey" -> Icons.Default.Fingerprint
+    "card" -> Icons.Default.CreditCard
     else -> Icons.Default.Key
 }
 
 // Calculado a cada uso: acompanha o idioma do app
-private val FILTERS get() = listOf("all" to str(R.string.filtro_todos), "fav" to str(R.string.filtro_favoritos), "login" to str(R.string.filtro_logins), "mfa" to "MFA", "token" to str(R.string.filtro_tokens), "note" to str(R.string.notas), "passkey" to "Passkeys", "trash" to str(R.string.filtro_lixeira))
+private val FILTERS get() = listOf("all" to str(R.string.filtro_todos), "fav" to str(R.string.filtro_favoritos), "login" to str(R.string.filtro_logins), "mfa" to "MFA", "token" to str(R.string.filtro_tokens), "note" to str(R.string.notas), "card" to str(R.string.filtro_cartoes), "passkey" to "Passkeys", "trash" to str(R.string.filtro_lixeira))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,7 +107,7 @@ fun ListScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Un
             else -> !trashed && type == filter
         }
     }.filter { e ->
-        q.isBlank() || listOf(e.optString("title"), e.optString("url"), e.optString("username"), e.optString("notes"))
+        q.isBlank() || listOf(e.optString("title"), e.optString("url"), e.optString("username"), e.optString("notes"), e.optString("cardHolder"))
             .any { it.contains(q, true) } || (e.optJSONArray("tags")?.toString()?.contains(q, true) ?: false)
     }.sortedWith(compareByDescending<JSONObject> { it.optBoolean("favorite") }.thenBy { entryTitle(it).lowercase() })
 
@@ -159,6 +161,7 @@ fun ListScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Un
                             val sub = when (type) {
                                 "login" -> e.optString("username").ifBlank { e.optString("url") }
                                 "note" -> e.optString("notes").take(60)
+                                "card" -> listOf(com.mysecrets.app.vault.Card.summary(e), com.mysecrets.app.vault.Card.expiryLabel(e)).filter { it.isNotBlank() }.joinToString(" · ")
                                 else -> typeLabel(type)
                             }
                             if (sub.isNotBlank()) Text(sub, maxLines = 1)

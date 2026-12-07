@@ -159,6 +159,12 @@ const entryToken = document.getElementById('entry-token');
 const entryTokenType = document.getElementById('entry-token-type');
 const entryTokenExpires = document.getElementById('entry-token-expires');
 const entryNotes = document.getElementById('entry-notes');
+const entryCardHolder = document.getElementById('entry-card-holder');
+const entryCardNumber = document.getElementById('entry-card-number');
+const entryCardExpMonth = document.getElementById('entry-card-exp-month');
+const entryCardExpYear = document.getElementById('entry-card-exp-year');
+const entryCardCvv = document.getElementById('entry-card-cvv');
+const entryCardPin = document.getElementById('entry-card-pin');
 
 // Grupos de campos
 const urlGroup = document.getElementById('url-group');
@@ -167,6 +173,7 @@ const passwordGroup = document.getElementById('password-group');
 const linkedMfaGroup = document.getElementById('linked-mfa-group');
 const mfaGroup = document.getElementById('mfa-group');
 const tokenGroup = document.getElementById('token-group');
+const cardGroup = document.getElementById('card-group');
 
 // Custom Fields
 const customFieldsList = document.getElementById('custom-fields-list');

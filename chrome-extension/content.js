@@ -68,8 +68,9 @@ function findUsernameFields() {
  * Encontra campos de senha na página
  */
 function findPasswordFields() {
+  // Campo de código 2FA do tipo "password" não é a senha do login
   const fields = Array.from(document.querySelectorAll('input[type="password"]'))
-    .filter(field => isVisible(field));
+    .filter(field => isVisible(field) && !isOtpField(field) && !isCardField(field));
   return fields;
 }
 
@@ -219,10 +220,10 @@ function fillLoginForm(entry) {
   
   if (filled) {
     const onlyMfa = !loginForm.usernameField && !loginForm.passwordField;
-    const msg = onlyMfa
+    const aviso = onlyMfa
       ? msg('filledMfa', 'Código 2FA preenchido: $1', entry.title)
       : (entry.mfaCode ? msg('filledWithMfa', 'Preenchido com: $1 + 2FA', entry.title) : msg('filledWith', 'Preenchido com: $1', entry.title));
-    showNotification(msg, 'success');
+    showNotification(aviso, 'success');
     
     // Destaca os campos preenchidos
     highlightField(loginForm.usernameField);
@@ -253,6 +254,40 @@ const MFA_TYPES = ['text', 'password', 'number', 'tel'];
 
 function isMfaField(field) {
   return MFA_SELECTORS.some((sel) => field.matches(sel));
+}
+
+const PASS_NAME = /pass|senha|pwd|contrase/i;
+const CARD_FIELD = /cvv|cvc|csc|cvn|security.?code|c[oó]d.{0,10}seguran|card.?(code|num|verif)|cc.?(num|csc)/i;
+
+/** CVV ou número de cartão em campo de senha: não é login (card-content.js cuida). */
+function isCardField(field) {
+  const ac = (field.getAttribute('autocomplete') || '').toLowerCase();
+  if (/\bcc-/.test(ac)) return true;
+  const texto = [field.name, field.id, field.getAttribute('placeholder'), field.getAttribute('aria-label')].filter(Boolean).join(' ');
+  return CARD_FIELD.test(texto) && !PASS_NAME.test(`${field.name || ''} ${field.id || ''}`);
+}
+const OTP_CONTEXT = /c[oó]digo|\bcode\b|verifica|autentica|authenticat|2fa|two.?factor|dois fatores|duas etapas|2-step|one.?time|token|otp/i;
+
+/**
+ * Campo de código 2FA/OTP — inclusive os do tipo "password", que muitos sites
+ * usam para o código. O que for digitado nele nunca é a senha do login.
+ */
+function isOtpField(field) {
+  const ac = (field.getAttribute('autocomplete') || '').toLowerCase();
+  if (ac.includes('one-time-code')) return true;
+  if (ac.includes('current-password') || ac.includes('new-password')) return false;
+  const nome = `${field.name || ''} ${field.id || ''}`;
+  if (isMfaField(field) && !PASS_NAME.test(nome)) return true;
+
+  // Sem atributo que diga: só dígitos (4–8), campo curto ou teclado numérico,
+  // sem campo de usuário na tela e com texto de código/verificação por perto.
+  if (!/^\d{4,8}$/.test(field.value || '')) return false;
+  if (findUsernameFields().length > 0) return false;
+  const ml = field.maxLength;
+  const modo = (field.getAttribute('inputmode') || '').toLowerCase();
+  if ((ml > 0 && ml <= 8) || ['numeric', 'decimal', 'tel'].includes(modo)) return true;
+  const contexto = `${document.title} ${((field.form || document.body).innerText || '').slice(0, 3000)}`;
+  return OTP_CONTEXT.test(contexto);
 }
 
 function findMfaField() {
@@ -651,8 +686,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 let lastSubmitted = '';
 
 function passwordFieldsIn(scope) {
+  // Sem os campos de código 2FA: o código digitado não é senha
   return Array.from((scope || document).querySelectorAll('input[type="password"]'))
-    .filter(f => f.value && isVisible(f));
+    .filter(f => f.value && isVisible(f) && !isOtpField(f) && !isCardField(f));
 }
 
 function captureLogin(scope) {
@@ -663,6 +699,8 @@ function captureLogin(scope) {
 
   // Troca de senha / cadastro: o último campo é a senha nova (ou a confirmação)
   const password = passwords[passwords.length - 1].value;
+  const novaSenha = passwords.some(f => (f.getAttribute('autocomplete') || '').toLowerCase().includes('new-password'));
+  const kind = passwords.length >= 2 || novaSenha ? 'change' : 'login';
 
   const candidatos = findUsernameFields().filter(f => f.value && (!form || form.contains(f)));
   const username = candidatos.length ? candidatos[0].value.trim() : '';
@@ -671,15 +709,51 @@ function captureLogin(scope) {
   if (chave === lastSubmitted) return; // submit + clique no mesmo envio
   lastSubmitted = chave;
 
-  sendToBackground({ type: 'login_submitted', url: window.location.href, username, password });
+  sendToBackground({ type: 'login_submitted', url: window.location.href, username, password, kind }, (response) => {
+    if (response && response.deferred) waitForLoginSuccess();
+  });
+}
+
+// Senha diferente da salva num login comum: só pergunta se atualizar depois
+// que o login deu certo (o campo de senha sumiu). Senha errada deixa o
+// formulário na tela e a pergunta não aparece.
+let loginWait = null;
+function waitForLoginSuccess() {
+  clearInterval(loginWait);
+  let tentativas = 0;
+  loginWait = setInterval(() => {
+    if (++tentativas > 30) return clearInterval(loginWait);
+    if (findPasswordFields().length > 0) return;
+    clearInterval(loginWait);
+    askPendingSave();
+  }, 1000);
+}
+
+function askPendingSave() {
+  sendToBackground({ type: 'get_pending_save' }, (response) => {
+    const prompt = response?.success && response.prompt;
+    if (!prompt) return;
+    if (!prompt.afterLogin) return showSavePrompt(prompt);
+    // Página nova pode montar o formulário depois do load (login que falhou)
+    setTimeout(() => { if (findPasswordFields().length === 0) showSavePrompt(prompt); }, 1500);
+  });
 }
 
 document.addEventListener('submit', (e) => captureLogin(e.target), true);
 
+// Botão de mostrar/ocultar senha: clicar nele não é enviar o login (a senha
+// ainda pode estar pela metade)
+const TOGGLE_LABEL = /show|hide|mostrar|ocultar|exibir|esconder|reveal|visib|olho|eye|toggle/i;
+function isToggleButton(botao) {
+  if (botao.hasAttribute('aria-pressed')) return true;
+  const rotulo = [botao.getAttribute('aria-label'), botao.getAttribute('title'), botao.getAttribute('class'), botao.id].join(' ');
+  return TOGGLE_LABEL.test(rotulo) && !/submit|login|log in|sign|entrar|acessar|continu/i.test(rotulo);
+}
+
 // SPAs costumam logar sem submit: clique no botão ou Enter no campo
 document.addEventListener('click', (e) => {
   const botao = e.target.closest && e.target.closest('button, input[type="submit"], input[type="button"], [role="button"]');
-  if (botao) captureLogin(botao);
+  if (botao && !isToggleButton(botao)) captureLogin(botao);
 }, true);
 
 document.addEventListener('keydown', (e) => {
@@ -775,9 +849,7 @@ function detectOnLoad() {
   debug('Página carregada, detectando formulários...');
 
   // Login enviado na página anterior (antes do redirecionamento) esperando resposta
-  sendToBackground({ type: 'get_pending_save' }, (response) => {
-    if (response?.success && response.prompt) showSavePrompt(response.prompt);
-  });
+  askPendingSave();
   
   if (findLoginForm() || findMfaField()) {
     debug('Formulário de login detectado');

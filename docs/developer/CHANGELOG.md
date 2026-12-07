@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-07
+
+Extension 1.7.0.
+
+### Added
+- Credit cards: new entry type (cardholder, number, brand detected from the number, expiration, CVV, PIN) in the desktop app and on Android. Bitwarden and Proton Pass imports now bring cards as cards (before they became notes).
+- Extension: fills payment forms, including card fields inside the payment processor's iframes. The card list opens on the main page and the chosen card goes only to frames with card fields from the page's origin or the origin of the frame where the list was requested, on https pages. The PIN never reaches the browser. AI agents (MCP tools) never see cards; `card_get` reads show up in "Recent activity".
+- Android: fills card fields in apps and browsers and offers to save a card typed in a payment form.
+- Android 14+: MySecrets is a Credential Manager provider for passwords, so apps that ask for the password through the system sheet (as with Bitwarden) can use it. Saving a password from such an app also works. Settings has a shortcut to turn it on.
+- Android: choosing a login through "Search MySecrets" in an app offers to remember that app, so the next time it is suggested directly.
+
+### Fixed
+- Extension: asked to update the password when the typed password was already saved in another entry for the same user (duplicates), or after a click on the show-password button captured it half-typed. A different password on a plain login form is now only offered after the login succeeds (the password field goes away), so a typo no longer asks to update; password-change forms still ask right away.
+- Extension and Android: a 2FA code typed in a password-type field was taken as the login password and offered as an update. CVV fields of payment forms are no longer taken as passwords either.
+- Extension: filling showed no "Filled with…" notice (an error after filling).
+
 ## [2.4.1] - 2026-11-14
 
 ### Changed

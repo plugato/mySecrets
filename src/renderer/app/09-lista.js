@@ -46,6 +46,7 @@ function handleSearch() {
             entry.username?.toLowerCase().includes(query) ||
             entry.url?.toLowerCase().includes(query) ||
             entry.notes?.toLowerCase().includes(query) ||
+            entry.cardHolder?.toLowerCase().includes(query) ||
             (Array.isArray(entry.tags) && entry.tags.some(t => String(t).toLowerCase().includes(query))) ||
             entryAttachments(entry).some(a => String(a.name).toLowerCase().includes(query))
         );
@@ -103,6 +104,7 @@ function updateEntryCounts() {
         token: active.filter(e => e.type === 'token').length,
         note: active.filter(e => e.type === 'note').length,
         passkey: active.filter(e => e.type === 'passkey').length,
+        card: active.filter(e => e.type === 'card').length,
         trash: trashedData().length,
         health: computeHealthIssues().total
     };

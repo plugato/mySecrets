@@ -97,6 +97,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
     }
     var bio by remember { mutableStateOf(bioUnlockEnabled()) }
     var autofillOn by remember { mutableStateOf(false) }
+    var credOn by remember { mutableStateOf(credentialProviderOn(activity)) }
     var lockSecs by remember { mutableIntStateOf(Settings.autoLockSeconds) }
     var clipSecs by remember { mutableIntStateOf(Settings.clipboardClearSeconds) }
     var confirmWipe by remember { mutableStateOf(false) }
@@ -111,6 +112,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
         val obs = LifecycleEventObserver { _, ev ->
             if (ev == Lifecycle.Event.ON_RESUME) {
                 autofillOn = activity.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true
+                credOn = credentialProviderOn(activity)
                 notifOk = Push.notificationsAllowed(activity)
                 fullScreenOk = Push.fullScreenAllowed(activity)
             }
@@ -139,6 +141,29 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
                 }) { Text(str(R.string.ativar_preenchimento_automatico)) }
                 Text(str(R.string.no_chrome_configuracoes_preenchimento_automatico_preencher),
                     style = MaterialTheme.typography.bodySmall)
+                if (autofillOn) OutlinedButton(onClick = {
+                    // Trocar de serviço (ex.: voltar ao Google/Bitwarden) ou conferir qual está ativo
+                    try {
+                        activity.startActivity(Intent(AndroidSettings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:${activity.packageName}")))
+                    } catch (_: Exception) {
+                        activity.startActivity(Intent(AndroidSettings.ACTION_SETTINGS))
+                    }
+                }) { Text(str(R.string.autofill_abrir)) }
+            }
+
+            // Android 14+: janela de senhas do sistema (Gerenciador de credenciais)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE && credOn != true) {
+                Section(str(R.string.credenciais_title)) {
+                    Text(str(R.string.credenciais_body))
+                    Button(onClick = {
+                        // Abre direto a lista de provedores (Senhas, chaves de acesso e contas)
+                        try {
+                            androidx.credentials.CredentialManager.create(activity).createSettingsPendingIntent().send()
+                        } catch (_: Exception) {
+                            activity.startActivity(Intent(AndroidSettings.ACTION_SETTINGS))
+                        }
+                    }) { Text(str(R.string.credenciais_abrir)) }
+                }
             }
 
             Section(str(R.string.desbloqueio)) {
@@ -268,4 +293,14 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
             dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text(str(R.string.cancelar)) } }
         )
     }
+}
+
+/** O MySecrets está ativo no Gerenciador de credenciais? null = não dá para saber (Android < 14). */
+private fun credentialProviderOn(ctx: android.content.Context): Boolean? {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+    return try {
+        val cm = ctx.getSystemService(android.credentials.CredentialManager::class.java) ?: return null
+        cm.isEnabledCredentialProviderService(
+            android.content.ComponentName(ctx, com.mysecrets.app.autofill.MySecretsCredentialService::class.java))
+    } catch (_: Exception) { null }
 }

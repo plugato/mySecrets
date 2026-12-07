@@ -50,17 +50,24 @@ export function pairUrl(mcpUrl) {
 // Decide o que fazer com um login enviado numa página, dado o que já existe
 // no cofre para o site (metadados de search_secrets, sem senha):
 //   { mode: 'new' }            nada salvo para esse usuário → oferecer salvar
-//   { mode: 'check', id }      já existe → o background compara a senha e,
-//                              se mudou, oferece atualizar
+//   { mode: 'check', id, ids } já existe → o background compara a senha com
+//                              todas as `ids`; se nenhuma bate, oferece
+//                              atualizar a `id`
+//   { mode: 'compare', ids }   sem usuário e vários logins: se a senha bate com
+//                              algum, nada a fazer; senão, oferecer salvar
 export function saveDecision(matches, username) {
   const user = String(username || '').trim().toLowerCase();
   const list = Array.isArray(matches) ? matches : [];
   if (user) {
-    const same = list.find((m) => String(m.username || '').trim().toLowerCase() === user);
-    return same ? { mode: 'check', id: same.id } : { mode: 'new' };
+    // Pode haver mais de uma entrada com o mesmo usuário (duplicada, antiga):
+    // a senha digitada é comparada com todas antes de oferecer atualizar.
+    const same = list.filter((m) => String(m.username || '').trim().toLowerCase() === user);
+    return same.length ? { mode: 'check', id: same[0].id, ids: same.map((m) => m.id) } : { mode: 'new' };
   }
-  // Sem usuário (ex.: tela só de senha): só dá para comparar se há um único login
-  return list.length === 1 ? { mode: 'check', id: list[0].id } : { mode: 'new' };
+  // Sem usuário (ex.: tela só de senha): compara com todos os logins do site;
+  // atualizar só faz sentido se houver um único.
+  if (list.length === 0) return { mode: 'new' };
+  return { mode: list.length === 1 ? 'check' : 'compare', id: list[0].id, ids: list.map((m) => m.id) };
 }
 
 // Host para mostrar/guardar (sem www), ou '' para páginas que não são web.

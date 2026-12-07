@@ -11,6 +11,39 @@
   "cannotReachApp": {
     "message": "Could not reach MySecrets"
   },
+  "cardButton": {
+    "message": "Cards"
+  },
+  "cardCancel": {
+    "message": "Cancel"
+  },
+  "cardChoose": {
+    "message": "Fill with which card?"
+  },
+  "cardDefaultTitle": {
+    "message": "Card"
+  },
+  "cardExpired": {
+    "message": "expired"
+  },
+  "cardFilled": {
+    "message": "Card filled: $1"
+  },
+  "cardInsecure": {
+    "message": "Cards are only filled on secure pages (https)."
+  },
+  "cardLocked": {
+    "message": "Open and unlock the MySecrets app."
+  },
+  "cardNone": {
+    "message": "No cards in the vault. Add one in the MySecrets app."
+  },
+  "cardNotFilled": {
+    "message": "Couldn't find the card fields on this page"
+  },
+  "cardWrongFrame": {
+    "message": "Card request from outside the main page"
+  },
   "chooseEntry": {
     "message": "Choose an entry"
   },
@@ -109,6 +142,9 @@
   },
   "loading": {
     "message": "Loading..."
+  },
+  "menuCard": {
+    "message": "Fill card with MySecrets"
   },
   "menuFill": {
     "message": "Fill with MySecrets"

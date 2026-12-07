@@ -31,6 +31,7 @@ const crypto = require('crypto');
 const { dispatch, matchUrl, appError } = require('./core');
 const vault = require('./vault');
 const passkeys = require('./passkeys');
+const cards = require('./cards');
 
 const PORT = parseInt(process.env.MYSECRETS_MCP_PORT || '8765', 10);
 const HOST = process.env.MYSECRETS_MCP_HOST || '127.0.0.1';
@@ -396,6 +397,14 @@ const server = http.createServer((req, res) => {
 
     if (parsed && parsed.method === 'mysecrets/save_login') {
       return handleSaveLogin(parsed, reply);
+    }
+
+    if (parsed && cards.METHODS.has(parsed.method)) {
+      // Cartões: só a extensão, como as passkeys
+      if (!/^(chrome|moz)-extension:\/\//.test(req.headers.origin || '')) {
+        return reply(200, { jsonrpc: '2.0', id: parsed.id, error: { code: -32601, message: 'Method not found' } });
+      }
+      return reply(200, { jsonrpc: '2.0', id: parsed.id, ...cards.handle(parsed.method, parsed.params) });
     }
 
     if (parsed && passkeys.METHODS.has(parsed.method)) {

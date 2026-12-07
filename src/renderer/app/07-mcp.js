@@ -122,7 +122,8 @@ const MCP_AUDIT_ACAO = {
     get_credentials: tr('leu as credenciais de'),
     get_otp: tr('leu o código 2FA de'),
     get_secret_file: tr('baixou um anexo de'),
-    passkey_get: tr('entrou com a passkey de')
+    passkey_get: tr('entrou com a passkey de'),
+    card_get: tr('preencheu o cartão')
 };
 const MCP_AUDIT_CLIENTE = { 'agente-stdio': tr('Agente (stdio)'), 'agente-http': tr('Agente (HTTP)'), extensao: tr('Extensão do navegador') };
 // Como a leitura foi liberada (cofre bloqueado ou aprovação "sempre")

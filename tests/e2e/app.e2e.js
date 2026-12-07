@@ -415,6 +415,25 @@ test('pela interface: criar o cofre, adicionar uma entrada, bloquear e desbloque
     const disco = JSON.parse(decryptVault(JSON.parse(fs.readFileSync(path.join(ui.vaultDir, 'secrets.enc'), 'utf8')), 'Senha-Mestra-Forte-123!'));
     assert.ok(disco.some((e) => e.title === 'Conta pela interface' && e.password === 'senha-da-conta'), 'gravada no disco');
 
+    // Cartão de crédito: número agrupado com a bandeira, salvo só com dígitos, detalhes mascarados
+    await ev(`document.getElementById('add-entry-btn').click();`);
+    assert.ok(await esperar(visivel('entry-modal')), 'formulário abre de novo');
+    await ev(`${preencher('entry-type', 'card')} ${preencher('entry-title', 'Cartão Nubank')} ${preencher('entry-card-holder', 'EU DA SILVA')} ${preencher('entry-card-number', '5555555555554444')}`);
+    assert.ok(await esperar(visivel('card-group') + ` && !${visivel('password-group')}`), 'campos de cartão no lugar dos de login');
+    assert.strictEqual(await ev(`return document.getElementById('entry-card-number').value`), '5555 5555 5555 4444');
+    assert.strictEqual(await ev(`return document.getElementById('entry-card-brand-label').textContent`), 'Mastercard');
+    await ev(`${preencher('entry-card-exp-month', '03')} ${preencher('entry-card-exp-year', '2031')} ${preencher('entry-card-cvv', '321')} ${preencher('entry-card-pin', '9876')} document.getElementById('save-btn').click();`);
+    assert.ok(await esperar(`document.getElementById('entries-list').textContent.includes('Cartão Nubank')`), 'cartão aparece na lista');
+    const cartao = JSON.parse(decryptVault(JSON.parse(fs.readFileSync(path.join(ui.vaultDir, 'secrets.enc'), 'utf8')), 'Senha-Mestra-Forte-123!')).find((e) => e.type === 'card');
+    assert.deepStrictEqual(
+      [cartao.cardNumber, cartao.cardBrand, cartao.cardExpMonth, cartao.cardExpYear, cartao.cardCvv, cartao.cardPin, cartao.cardHolder],
+      ['5555555555554444', 'mastercard', '03', '2031', '321', '9876', 'EU DA SILVA']);
+    const detalhes = await ev(`return document.getElementById('entry-details').textContent`);
+    assert.ok(detalhes.includes('•••• 4444') && detalhes.includes('03/31'), 'detalhes com número mascarado e validade');
+    assert.ok(!detalhes.includes('5555 5555') && !detalhes.includes('321') && !detalhes.includes('9876'), 'número, CVV e PIN não aparecem sem pedir');
+    await ev(`document.querySelector('[data-action="reveal-card"]').click();`);
+    assert.ok((await ev(`return document.getElementById('entry-details').textContent`)).includes('5555 5555 5555 4444'), '"Mostrar" revela o número');
+
     await ev(`document.getElementById('lock-btn').click();`);
     assert.ok(await esperar(visivel('login-form') + ` && !document.body.innerHTML.includes('Conta pela interface')`), 'bloqueado e sem dados na página');
 

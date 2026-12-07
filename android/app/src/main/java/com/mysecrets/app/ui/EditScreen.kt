@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.mysecrets.app.otp.Otp
+import com.mysecrets.app.vault.Card
 import com.mysecrets.app.vault.Vault
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -77,12 +78,24 @@ fun EditScreen(activity: FragmentActivity, id: String?, onDone: (String?) -> Uni
         mutableStateOf(original?.optJSONArray("tags")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "")
     }
     var favorite by remember { mutableStateOf(original?.optBoolean("favorite") ?: false) }
+    var cardHolder by remember { mutableStateOf(original?.optString("cardHolder") ?: "") }
+    var cardNumber by remember { mutableStateOf(Card.format(original?.optString("cardNumber"))) }
+    var cardExpMonth by remember { mutableStateOf(original?.optString("cardExpMonth") ?: "") }
+    var cardExpYear by remember { mutableStateOf(original?.optString("cardExpYear") ?: "") }
+    var cardCvv by remember { mutableStateOf(original?.optString("cardCvv") ?: "") }
+    var cardPin by remember { mutableStateOf(original?.optString("cardPin") ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun save() {
         if (title.isBlank()) { error = str(R.string.digite_um_titulo); return }
         if (type == "mfa" && mfaSecret.isNotBlank()) {
             try { Otp.base32Decode(mfaSecret) } catch (_: Exception) { error = str(R.string.segredo_mfa_invalido_base32); return }
+        }
+        val numero = Card.digits(cardNumber)
+        val (expMes, expAno) = Card.normalizeExpiry(cardExpMonth, cardExpYear)
+        if (type == "card") {
+            if (numero.isNotEmpty() && numero.length !in 12..19) { error = str(R.string.cartao_numero_invalido); return }
+            if ((cardExpMonth.isNotBlank() && expMes.isEmpty()) || (cardExpYear.isNotBlank() && expAno.isEmpty())) { error = str(R.string.cartao_validade_invalida); return }
         }
         val now = Vault.now()
         // Parte da entrada original (mantém campos que esta tela não edita: anexos, campos extras…)
@@ -112,6 +125,15 @@ fun EditScreen(activity: FragmentActivity, id: String?, onDone: (String?) -> Uni
             .put("favorite", favorite)
             .put("updatedAt", now)
         if (!e.has("linkedMfaId")) e.put("linkedMfaId", "")
+        if (type == "card") {
+            e.put("cardHolder", cardHolder.trim())
+                .put("cardNumber", numero)
+                .put("cardBrand", Card.brand(numero))
+                .put("cardExpMonth", expMes)
+                .put("cardExpYear", expAno)
+                .put("cardCvv", cardCvv.trim())
+                .put("cardPin", cardPin.trim())
+        }
         scope.launch {
             Vault.upsert(e)
             onDone(e.getString("id"))
@@ -127,7 +149,7 @@ fun EditScreen(activity: FragmentActivity, id: String?, onDone: (String?) -> Uni
     }) { pad ->
         Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("login", "mfa", "token", "note").forEach { t ->
+                listOf("login", "mfa", "token", "note", "card").forEach { t ->
                     FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeLabel(t)) })
                 }
             }
@@ -180,6 +202,27 @@ fun EditScreen(activity: FragmentActivity, id: String?, onDone: (String?) -> Uni
                 }
             }
             if (type == "token") PasswordField(token, { token = it }, "Token")
+            if (type == "card") {
+                OutlinedTextField(cardHolder, { cardHolder = it }, label = { Text(str(R.string.cartao_titular)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val numero = Card.digits(cardNumber)
+                OutlinedTextField(cardNumber, { cardNumber = Card.format(Card.digits(it).take(19)) }, label = { Text(str(R.string.cartao_numero)) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    supportingText = {
+                        val marca = Card.BRANDS[Card.brand(numero)]
+                        val aviso = if (numero.length >= 12 && !Card.luhn(numero)) str(R.string.cartao_confira_numero) else null
+                        Text(listOfNotNull(marca, aviso).joinToString(" · "))
+                    })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(cardExpMonth, { cardExpMonth = it.filter { c -> c.isDigit() }.take(2) }, label = { Text(str(R.string.cartao_mes)) }, singleLine = true,
+                        modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(cardExpYear, { cardExpYear = it.filter { c -> c.isDigit() }.take(4) }, label = { Text(str(R.string.cartao_ano)) }, singleLine = true,
+                        modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PasswordField(cardCvv, { cardCvv = it.filter { c -> c.isDigit() }.take(4) }, str(R.string.cartao_cvv), Modifier.weight(1f))
+                    PasswordField(cardPin, { cardPin = it.filter { c -> c.isDigit() }.take(12) }, str(R.string.cartao_pin), Modifier.weight(1f))
+                }
+            }
             OutlinedTextField(notes, { notes = it }, label = { Text(str(R.string.notas)) }, minLines = if (type == "note") 6 else 2, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(tags, { tags = it }, label = { Text(str(R.string.tags_separadas_por_virgula)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -105,9 +105,12 @@ test('ignora a lixeira e converte nota, cartão e wifi', () => {
   assert.match(nota.notes, /texto/);
 
   const cartao = r.find(e => e.title === 'Cartão');
-  assert.strictEqual(cartao.type, 'note');
-  assert.match(cartao.notes, /Numero: 4111111111111111/);
-  assert.match(cartao.notes, /CVV: 123/);
+  assert.strictEqual(cartao.type, 'card');
+  assert.strictEqual(cartao.cardNumber, '4111111111111111');
+  assert.strictEqual(cartao.cardBrand, 'visa');
+  assert.strictEqual(cartao.cardHolder, 'Fulano');
+  assert.strictEqual(cartao.cardCvv, '123');
+  assert.deepStrictEqual([cartao.cardExpMonth, cartao.cardExpYear], ['01', '2030']);
 
   const wifi = r.find(e => e.title === 'Casa');
   assert.strictEqual(wifi.username, 'MinhaRede');

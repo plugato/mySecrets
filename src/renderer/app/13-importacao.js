@@ -125,8 +125,8 @@ function normalizeImportData(parsed) {
 /**
  * Converte um export do Bitwarden para o formato do MySecrets.
  * Tipos do Bitwarden: 1=login, 2=nota, 3=cartao, 4=identidade.
- * O MySecrets so tem login/mfa/note, entao cartao e identidade viram notas
- * estruturadas. Logins com TOTP geram uma entrada MFA vinculada.
+ * Cartao vira entrada de cartao; identidade vira nota estruturada.
+ * Logins com TOTP geram uma entrada MFA vinculada.
  */
 function convertBitwardenToMySecrets(bw) {
     const pastas = {};
@@ -240,20 +240,21 @@ function convertBitwardenToMySecrets(bw) {
 
         } else if (item.type === 3) {
             const c = item.card || {};
-            const corpo = paresParaNota('Cartao', c, [
-                ['cardholderName', 'Titular'], ['brand', 'Bandeira'], ['number', 'Numero'],
-                ['expMonth', 'Mes'], ['expYear', 'Ano'], ['code', 'CVV']
-            ]);
-            resultado.push(Object.assign({}, base, {
+            const entrada = Object.assign({}, base, {
                 id: generateId(),
                 title: nome,
-                type: 'note',
+                type: 'card',
                 url: '',
-                username: c.cardholderName || '',
+                username: '',
                 password: '',
-                notes: [corpo, blocoNotas(item)].filter(Boolean).join('\n\n'),
-                tags: tags.concat(['cartao'])
+                notes: blocoNotas(item)
+            }, cardFieldsFrom({
+                holder: c.cardholderName, number: c.number,
+                expMonth: c.expMonth, expYear: c.expYear, cvv: c.code
             }));
+            const cf = camposCustom(item);
+            if (cf.length) entrada.customFields = cf;
+            resultado.push(entrada);
 
         } else if (item.type === 4) {
             const idt = item.identity || {};
@@ -286,7 +287,7 @@ function validateImportData(data) {
         // Verificar se é formato MySecrets (já processado)
         if (entry.title && entry.type) {
             // Verificar se é um tipo válido
-            if (!['login', 'mfa', 'token', 'note'].includes(entry.type)) {
+            if (!['login', 'mfa', 'token', 'note', 'card'].includes(entry.type)) {
                 return false;
             }
             

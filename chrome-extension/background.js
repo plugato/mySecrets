@@ -239,7 +239,7 @@ async function setPending(tabId, pending) {
 
 // O que a página pode ver: nunca a senha
 function promptView(p) {
-  return { mode: p.mode, host: p.host, username: p.username || '', title: p.title || '' };
+  return { mode: p.mode, host: p.host, username: p.username || '', title: p.title || '', afterLogin: !!p.afterLogin };
 }
 
 async function neverList() {
@@ -265,6 +265,9 @@ async function loginSubmitted(msg, sender) {
   const host = displayHost(msg.url);
   const password = typeof msg.password === 'string' ? msg.password : '';
   if (!tab || !host || !password || password.length > 4096) return {};
+  // Um envio novo substitui o anterior: se este já está salvo, uma pergunta
+  // velha (ex.: senha pela metade capturada num clique) não pode sobrar.
+  await setPending(tab.id, null);
   if ((await neverList()).includes(host)) return {};
 
   const st = await status();
@@ -274,15 +277,27 @@ async function loginSubmitted(msg, sender) {
   const decision = saveDecision(await entriesForUrl(msg.url), username);
 
   let pending;
-  if (decision.mode === 'check') {
-    const saved = await rpc('get_credentials', { id: decision.id });
-    if (saved.password === password) return {}; // já está salvo
-    pending = { mode: 'update', id: decision.id, title: saved.title, username: username || saved.username || '' };
+  if (decision.mode === 'check' || decision.mode === 'compare') {
+    // Mesma senha de qualquer entrada do usuário (ou do site, sem usuário): já está salva
+    let target = null;
+    for (const id of decision.ids) {
+      const saved = await rpc('get_credentials', { id });
+      if (saved.password === password) return {};
+      if (id === decision.id) target = saved;
+    }
+    pending = decision.mode === 'check'
+      ? { mode: 'update', id: decision.id, title: target.title, username: username || target.username || '' }
+      : { mode: 'new', username };
   } else {
     pending = { mode: 'new', username };
   }
-  pending = { ...pending, url: msg.url, host, password, at: Date.now() };
+  // Senha diferente num formulário de login comum pode ser só erro de digitação:
+  // só pergunta se o login deu certo (o formulário de senha sumiu). Em tela de
+  // troca de senha (senha nova / confirmação) pergunta na hora.
+  const afterLogin = pending.mode === 'update' && msg.kind !== 'change';
+  pending = { ...pending, url: msg.url, host, password, afterLogin, at: Date.now() };
   await setPending(tab.id, pending);
+  if (afterLogin) return { deferred: true };
 
   // Página de uma tela só (SPA) segue aberta: pergunta já. Se ela navegar, a
   // próxima página pede o pendente ao carregar.
@@ -313,6 +328,91 @@ async function saveDecided(msg, sender) {
     password: pending.password
   });
   return { saved: true, mode: (body.result && body.result.mode) || pending.mode };
+}
+
+// ===== Cartões de crédito =====
+//
+// card-content.js roda em todos os frames. Os frames com campos de cartão se
+// registram aqui; a lista abre no frame principal; o cartão escolhido vai só
+// para os frames registrados desta aba que são da origem da página ou da
+// origem do frame onde o usuário pediu a lista (o iframe do processador de
+// pagamento). Um iframe de terceiros com campos falsos não recebe nada. O app
+// nunca manda o PIN.
+
+const CARD_FRAMES_KEY = 'mysecrets_card_frames'; // session: { [tabId]: [{ frameId, origin }] }
+const CARD_PICK_KEY = 'mysecrets_card_pick';     // session: { [tabId]: origem de quem pediu a lista }
+
+// Cartão só em página segura (ou localhost, para desenvolvimento)
+function cardPageOk(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1|.*\.localhost)$/.test(u.hostname));
+  } catch (_) {
+    return false;
+  }
+}
+
+async function cardFrames(tabId) {
+  return (await sessionGet(CARD_FRAMES_KEY))[tabId] || [];
+}
+
+async function setCardFrames(tabId, frames) {
+  const all = await sessionGet(CARD_FRAMES_KEY);
+  if (frames && frames.length) all[tabId] = frames; else delete all[tabId];
+  await chrome.storage.session.set({ [CARD_FRAMES_KEY]: all });
+}
+
+function originOf(url) {
+  try { return new URL(url).origin; } catch (_) { return ''; }
+}
+
+async function cardRegister(sender) {
+  if (!sender.tab || typeof sender.frameId !== 'number' || !cardPageOk(sender.url || '')) return {};
+  const origin = originOf(sender.url);
+  const frames = (await cardFrames(sender.tab.id)).filter((f) => f.frameId !== sender.frameId);
+  await setCardFrames(sender.tab.id, [...frames, { frameId: sender.frameId, origin }].slice(-20));
+  return {};
+}
+
+async function cardCall(method, params) {
+  return (await postJsonRpc(method, params)).result;
+}
+
+// Abre a lista de cartões no frame principal da aba. fromUrl: o frame onde o
+// usuário clicou (botão no campo ou menu de contexto).
+async function cardPick(tab, fromUrl) {
+  if (!tab || !cardPageOk(tab.url || '')) throw new Error(msg('cardInsecure', 'Cartões só são preenchidos em páginas seguras (https).'));
+  const pick = await sessionGet(CARD_PICK_KEY);
+  pick[tab.id] = cardPageOk(fromUrl || '') ? originOf(fromUrl) : originOf(tab.url);
+  await chrome.storage.session.set({ [CARD_PICK_KEY]: pick });
+  const st = await status();
+  if (!st.unlocked) throw new Error(st.error || msg('cardLocked', 'Abra e desbloqueie o app MySecrets.'));
+  const { cards } = await cardCall('mysecrets/card_list', {});
+  await chrome.tabs.sendMessage(tab.id, { type: 'show_card_picker', cards }, { frameId: 0 });
+  return {};
+}
+
+async function cardFill(msgIn, sender) {
+  // A escolha vem da lista, que só existe no frame principal
+  if (!sender.tab || sender.frameId !== 0) throw new Error(msg('cardWrongFrame', 'Pedido de cartão fora da página principal'));
+  const tab = await chrome.tabs.get(sender.tab.id);
+  if (!tab || !cardPageOk(tab.url || '') || !sameOrigin(tab.url, sender.url || tab.url)) {
+    throw new Error(msg('errPageChanged', 'A página mudou. Abra o MySecrets de novo nesta página.'));
+  }
+  const permitidas = new Set([originOf(tab.url), (await sessionGet(CARD_PICK_KEY))[tab.id]].filter(Boolean));
+  const frames = (await cardFrames(tab.id)).filter((f) => permitidas.has(f.origin));
+  if (!frames.length) return { filled: 0 };
+  const c = await cardCall('mysecrets/card_get', { id: msgIn.id });
+  const card = { number: c.number, holder: c.holder, expMonth: c.expMonth, expYear: c.expYear, cvv: c.cvv };
+  let filled = 0;
+  for (const { frameId, origin } of frames) {
+    try {
+      // origin: o frame confere que ainda está na mesma origem antes de preencher
+      const r = await chrome.tabs.sendMessage(tab.id, { type: 'fill_card', card, origin }, { frameId });
+      filled += (r && r.filled) || 0;
+    } catch (_) { /* frame que já não existe */ }
+  }
+  return { filled };
 }
 
 // ===== Mensagens do popup / content script =====
@@ -353,6 +453,9 @@ const handlers = {
     origin: passkeyOrigin(sender), rpId: m.rp && m.rp.id, rpName: m.rp && m.rp.name,
     user: m.user, challenge: m.challenge, excludeCredentials: m.excludeCredentials
   }),
+  card_frame: (m, sender) => cardRegister(sender),
+  card_pick: async (m, sender) => cardPick(sender.tab ? await chrome.tabs.get(sender.tab.id) : await activeTab(), sender.url),
+  card_fill: (m, sender) => cardFill(m, sender),
   autofill: async (msg, sender) => {
     const tab = msg.tabId ? { id: msg.tabId, url: msg.url } : (sender.tab || await activeTab());
     await fillTab(tab.id, msg.id, msg.url || tab.url || '');
@@ -382,14 +485,28 @@ chrome.runtime.onInstalled.addListener(() => {
     title: msg('menuFill', 'Preencher com MySecrets'),
     contexts: ['editable']
   }, () => chrome.runtime.lastError /* já existe */);
+  chrome.contextMenus.create({
+    id: 'mysecrets-card',
+    title: msg('menuCard', 'Preencher cartão com MySecrets'),
+    contexts: ['editable']
+  }, () => chrome.runtime.lastError /* já existe */);
 });
 
 // Aba fechada: descarta o login pendente dela
-chrome.tabs.onRemoved.addListener((tabId) => { setPending(tabId, null).catch(() => {}); });
+chrome.tabs.onRemoved.addListener((tabId) => {
+  setPending(tabId, null).catch(() => {});
+  setCardFrames(tabId, null).catch(() => {});
+  sessionGet(CARD_PICK_KEY).then((p) => { delete p[tabId]; return chrome.storage.session.set({ [CARD_PICK_KEY]: p }); }).catch(() => {});
+});
+// Sem limpar ao navegar: navegação de SPA também avisa, e um frame da lista
+// que não tem mais campos de cartão simplesmente não preenche nada.
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'mysecrets-autofill') {
     fillFirstMatch(tab).catch((err) => console.warn('Autofill:', err.message));
+  }
+  if (info.menuItemId === 'mysecrets-card') {
+    cardPick(tab, info.frameUrl || info.pageUrl).catch((err) => console.warn('Cartão:', err.message));
   }
 });
 

@@ -38,6 +38,9 @@ test.before(async () => {
     { id: 'pk1', type: 'passkey', title: RP, passkey },
     { id: 'pk2', type: 'passkey', title: 'github.com', passkey: outra },
     { id: 'l1', type: 'login', title: 'Exemplo', url: ORIGIN, username: 'eu', password: 'p' },
+    { id: 'c1', type: 'card', title: 'Nubank', cardHolder: 'EU', cardNumber: '5555555555554444', cardBrand: 'mastercard',
+      cardExpMonth: '02', cardExpYear: '2099', cardCvv: '321', cardPin: '9876' },
+    { id: 'c2', type: 'card', title: 'Velho', cardNumber: '4111111111111111', cardBrand: 'visa', cardExpMonth: '01', cardExpYear: '2001' },
   ]), 'pw')));
   const secret = crypto.randomBytes(32);
   fs.writeFileSync(path.join(DATA_DIR, '.machine-secret'), secret, { mode: 0o600 });
@@ -116,4 +119,37 @@ test('criar: excluída → InvalidStateError; senão sobe ao app e devolve a res
 
   const ruim = await chamar('mysecrets/passkey_create', { origin: 'http://exemplo.com.br', rpId: RP, challenge: challenge(), user });
   assert.strictEqual(ruim.error.data.name, 'SecurityError');
+});
+
+// ===== Cartões =====
+
+test('cartões: agentes não veem (nem pelo método nem pelas ferramentas MCP)', async (t) => {
+  const { chamar } = await servidor(t);
+  for (const m of ['mysecrets/card_list', 'mysecrets/card_get']) {
+    const r = await chamar(m, { id: 'c1' }, null);
+    assert.strictEqual(r.error && r.error.code, -32601, m);
+  }
+  const lista = await chamar('tools/call', { name: 'list_secrets', arguments: {} }, null);
+  const texto = lista.result.content[0].text;
+  assert.ok(!texto.includes('c1') && !texto.includes('5555'), 'list_secrets sem cartões');
+  const cred = await chamar('tools/call', { name: 'get_credentials', arguments: { id: 'c1' } }, null);
+  assert.strictEqual(cred.result.isError, true);
+});
+
+test('cartões: a lista da extensão só traz o final; card_get preenche e fica no registro', async (t) => {
+  const { chamar } = await servidor(t);
+  const r = await chamar('mysecrets/card_list', {});
+  assert.deepStrictEqual(r.result.cards.map((c) => [c.id, c.last4, c.expired]), [['c1', '4444', false], ['c2', '1111', true]]);
+  const bruto = JSON.stringify(r);
+  assert.ok(!bruto.includes('5555555555554444') && !bruto.includes('321') && !bruto.includes('9876'));
+
+  const g = await chamar('mysecrets/card_get', { id: 'c1' });
+  assert.strictEqual(g.result.number, '5555555555554444');
+  assert.strictEqual(g.result.cvv, '321');
+  assert.strictEqual(g.result.pin, undefined, 'o PIN nunca vai para o navegador');
+  const log = fs.readFileSync(path.join(DATA_DIR, 'mcp-audit.jsonl'), 'utf8');
+  assert.match(log, /"tool":"card_get","client":"extensao","ids":\["c1"\]/);
+
+  const nada = await chamar('mysecrets/card_get', { id: 'l1' });
+  assert.ok(nada.error, 'um login não sai como cartão');
 });

@@ -59,7 +59,7 @@ import org.json.JSONObject
 import java.util.Base64
 
 @Composable
-private fun Field(label: String, value: String, secret: Boolean = false, mono: Boolean = false, extra: (@Composable () -> Unit)? = null) {
+private fun Field(label: String, value: String, secret: Boolean = false, mono: Boolean = false, copyValue: String = value, extra: (@Composable () -> Unit)? = null) {
     if (value.isBlank()) return
     val ctx = LocalContext.current
     var show by remember { mutableStateOf(!secret) }
@@ -73,7 +73,7 @@ private fun Field(label: String, value: String, secret: Boolean = false, mono: B
             }
             extra?.invoke()
             if (secret) IconButton(onClick = { show = !show }) { Icon(if (show) Icons.Default.VisibilityOff else Icons.Default.Visibility, str(R.string.mostrar)) }
-            IconButton(onClick = { copySecret(ctx, label, value) }) { Icon(Icons.Default.ContentCopy, str(R.string.copiar)) }
+            IconButton(onClick = { copySecret(ctx, label, copyValue) }) { Icon(Icons.Default.ContentCopy, str(R.string.copiar)) }
         }
     }
 }
@@ -186,6 +186,15 @@ fun DetailScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit) {
                     val f = arr.optJSONObject(i) ?: continue
                     Field(f.optString("name"), f.optString("value"), secret = f.optString("type") == "password" || f.optString("type") == "hidden")
                 }
+            }
+            if (type == "card") {
+                Field(str(R.string.cartao_titular), e.optString("cardHolder"))
+                Field(str(R.string.cartao_numero), com.mysecrets.app.vault.Card.format(e.optString("cardNumber")), secret = true, mono = true, copyValue = com.mysecrets.app.vault.Card.digits(e.optString("cardNumber")))
+                Field(str(R.string.cartao_bandeira), com.mysecrets.app.vault.Card.BRANDS[e.optString("cardBrand")] ?: "")
+                val validade = com.mysecrets.app.vault.Card.expiryLabel(e)
+                Field(str(R.string.cartao_validade), if (validade.isNotEmpty() && com.mysecrets.app.vault.Card.expired(e)) str(R.string.cartao_vencido, validade) else validade, copyValue = validade)
+                Field(str(R.string.cartao_cvv), e.optString("cardCvv"), secret = true, mono = true)
+                Field(str(R.string.cartao_pin), e.optString("cardPin"), secret = true, mono = true)
             }
             Field(str(R.string.notas), e.optString("notes"))
             e.optJSONArray("attachments")?.let { arr ->

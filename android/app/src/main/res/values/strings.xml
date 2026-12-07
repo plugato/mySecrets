@@ -276,4 +276,26 @@
     <string name="relay_publico_gravar">Pedido de gravação no %1$s. Desbloqueie o celular para ver os detalhes.</string>
     <string name="relay_encerrar_agora">Encerrar agora</string>
     <string name="relay_liberacao_encerrada">Liberação de leitura encerrada</string>
+    <string name="filtro_cartoes">Cartões</string>
+    <string name="cartao">Cartão</string>
+    <string name="cartao_titular">Nome impresso no cartão</string>
+    <string name="cartao_numero">Número do cartão</string>
+    <string name="cartao_bandeira">Bandeira</string>
+    <string name="cartao_validade">Validade</string>
+    <string name="cartao_vencido">%1$s (vencido)</string>
+    <string name="cartao_cvv">Código de segurança (CVV)</string>
+    <string name="cartao_pin">Senha do cartão (PIN)</string>
+    <string name="cartao_mes">Mês (MM)</string>
+    <string name="cartao_ano">Ano (AAAA)</string>
+    <string name="cartao_numero_invalido">O número do cartão deve ter de 12 a 19 dígitos.</string>
+    <string name="cartao_confira_numero">Confira o número: o dígito verificador não bate.</string>
+    <string name="cartao_validade_invalida">Validade inválida. Use mês 01–12 e ano com 4 dígitos.</string>
+    <string name="salvar_cartao_no_mysecrets">Salvar este cartão no MySecrets?</string>
+    <string name="autofill_cards_search">Cartões do MySecrets</string>
+    <string name="credenciais_title">Escolher o MySecrets para senhas</string>
+    <string name="credenciais_body">Muitos apps pedem a senha por uma janela do Android (Gerenciador de credenciais). Para o MySecrets aparecer nela, ative-o em Senhas, chaves de acesso e contas.</string>
+    <string name="credenciais_abrir">Abrir configurações de senhas</string>
+    <string name="autofill_abrir">Abrir preenchimento automático</string>
+    <string name="credential_provider_subtitle">Senhas do seu cofre MySecrets</string>
+    <string name="autofill_pick_remember_title">Usar este login em %1$s?</string>
 </resources>

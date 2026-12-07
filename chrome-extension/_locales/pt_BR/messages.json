@@ -11,6 +11,39 @@
   "cannotReachApp": {
     "message": "Não foi possível falar com o MySecrets"
   },
+  "cardButton": {
+    "message": "Cartões"
+  },
+  "cardCancel": {
+    "message": "Cancelar"
+  },
+  "cardChoose": {
+    "message": "Preencher com qual cartão?"
+  },
+  "cardDefaultTitle": {
+    "message": "Cartão"
+  },
+  "cardExpired": {
+    "message": "vencido"
+  },
+  "cardFilled": {
+    "message": "Cartão preenchido: $1"
+  },
+  "cardInsecure": {
+    "message": "Cartões só são preenchidos em páginas seguras (https)."
+  },
+  "cardLocked": {
+    "message": "Abra e desbloqueie o app MySecrets."
+  },
+  "cardNone": {
+    "message": "Nenhum cartão no cofre. Adicione um no app MySecrets."
+  },
+  "cardNotFilled": {
+    "message": "Não achei os campos do cartão nesta página"
+  },
+  "cardWrongFrame": {
+    "message": "Pedido de cartão fora da página principal"
+  },
   "chooseEntry": {
     "message": "Escolha uma entrada"
   },
@@ -109,6 +142,9 @@
   },
   "loading": {
     "message": "Carregando..."
+  },
+  "menuCard": {
+    "message": "Preencher cartão com MySecrets"
   },
   "menuFill": {
     "message": "Preencher com MySecrets"

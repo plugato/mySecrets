@@ -196,12 +196,18 @@ function loadAll() {
 }
 
 /**
- * Entradas que as ferramentas MCP podem ver. Passkeys ficam de fora: nem a
- * chave nem a existência delas chegam aos agentes (docs/developer/PASSKEYS.md).
- * Lança VaultLockedError se o app estiver fechado/bloqueado.
+ * Entradas que as ferramentas MCP podem ver. Passkeys e cartões ficam de fora:
+ * nem os dados nem a existência deles chegam aos agentes
+ * (docs/developer/PASSKEYS.md). Lança VaultLockedError se o app estiver
+ * fechado/bloqueado.
  */
 function loadEntries() {
-  return loadAll().filter((e) => e.type !== 'passkey');
+  return loadAll().filter((e) => e.type !== 'passkey' && e.type !== 'card');
+}
+
+/** Só os cartões: para os métodos de cartão da extensão (mcp-server/cards.js). */
+function loadCards() {
+  return loadAll().filter((e) => e.type === 'card');
 }
 
 /**
@@ -240,6 +246,7 @@ module.exports = {
   withEntries,
   loadEntries,
   loadPasskeys,
+  loadCards,
   generateOtp,
   VaultLockedError,
   reasonMessage

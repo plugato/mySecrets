@@ -216,6 +216,20 @@ async function saveEntry() {
 
     const newPassword = entryPassword.value.trim();
 
+    // Cartão: número só com dígitos, validade "MM" + "AAAA"
+    const cardNumber = type === 'card' ? cardDigits(entryCardNumber.value) : '';
+    const cardExp = normalizeCardExpiry(entryCardExpMonth.value, entryCardExpYear.value);
+    if (type === 'card') {
+        if (cardNumber && (cardNumber.length < 12 || cardNumber.length > 19)) {
+            alert(tr('O número do cartão deve ter de 12 a 19 dígitos.'));
+            return;
+        }
+        if (entryCardExpYear.value.trim() && !cardExp.year) {
+            alert(tr('Ano de validade inválido. Use 4 dígitos (ex.: 2030).'));
+            return;
+        }
+    }
+
     const entry = {
         id: editingEntry?.id || generateId(),
         type,
@@ -234,6 +248,15 @@ async function saveEntry() {
         tokenType: entryTokenType.value,
         tokenExpires: entryTokenExpires.value,
         notes: entryNotes.value.trim(),
+        ...(type === 'card' ? {
+            cardHolder: entryCardHolder.value.trim(),
+            cardNumber,
+            cardBrand: detectCardBrand(cardNumber),
+            cardExpMonth: cardExp.month,
+            cardExpYear: cardExp.year,
+            cardCvv: entryCardCvv.value.trim(),
+            cardPin: entryCardPin.value.trim()
+        } : {}),
         customFields: getCleanCustomFields(), // Adicionar custom fields
         tags: parseTagsInput(),
         favorite: document.getElementById('entry-favorite').checked,

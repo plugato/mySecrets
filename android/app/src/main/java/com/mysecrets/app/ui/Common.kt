@@ -236,5 +236,6 @@ fun typeLabel(type: String) = when (type) {
     "token" -> "Token"
     "note" -> str(R.string.nota_segura)
     "passkey" -> "Passkey"
+    "card" -> str(R.string.cartao)
     else -> type
 }

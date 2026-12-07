@@ -173,6 +173,11 @@
                         <span>Notas</span>
                         <span class="count" id="count-note">0</span>
                     </button>
+                    <button class="filter-btn" data-type="card">
+                        <span class="material-symbols-outlined">credit_card</span>
+                        <span>Cartões</span>
+                        <span class="count" id="count-card">0</span>
+                    </button>
                     <button class="filter-btn" data-type="passkey">
                         <span class="material-symbols-outlined">passkey</span>
                         <span>Passkeys</span>
@@ -263,6 +268,7 @@
                             <option value="mfa">MFA</option>
                             <option value="token">Token</option>
                             <option value="note">Nota Segura</option>
+                            <option value="card">Cartão de Crédito</option>
                         </select>
                     </div>
                     
@@ -390,6 +396,43 @@
                         <input type="date" id="entry-token-expires" class="input-field">
                     </div>
                     
+                    <div class="form-group" id="card-group" style="display: none;">
+                        <label for="entry-card-holder">Nome impresso no cartão:</label>
+                        <input type="text" id="entry-card-holder" class="input-field" autocomplete="off" spellcheck="false">
+
+                        <label for="entry-card-number">Número do cartão:</label>
+                        <div class="password-input-group">
+                            <input type="text" id="entry-card-number" class="input-field" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="23">
+                            <span class="card-brand-badge" id="entry-card-brand-label"></span>
+                        </div>
+                        <small id="entry-card-number-hint"></small>
+
+                        <div class="form-row-split card-row">
+                            <div class="form-col">
+                                <label for="entry-card-exp-month">Validade:</label>
+                                <div class="card-expiry">
+                                    <select id="entry-card-exp-month" class="input-field" aria-label="Mês da validade">
+                                        <option value="">Mês</option>
+                                        <option value="01">01</option><option value="02">02</option><option value="03">03</option>
+                                        <option value="04">04</option><option value="05">05</option><option value="06">06</option>
+                                        <option value="07">07</option><option value="08">08</option><option value="09">09</option>
+                                        <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                                    </select>
+                                    <input type="text" id="entry-card-exp-year" class="input-field" inputmode="numeric" maxlength="4" placeholder="AAAA" aria-label="Ano da validade" autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="form-col">
+                                <label for="entry-card-cvv">Código de segurança (CVV):</label>
+                                <input type="password" id="entry-card-cvv" class="input-field" inputmode="numeric" maxlength="4" autocomplete="off">
+                            </div>
+                            <div class="form-col">
+                                <label for="entry-card-pin">Senha do cartão (PIN):</label>
+                                <input type="password" id="entry-card-pin" class="input-field" inputmode="numeric" maxlength="12" autocomplete="off">
+                            </div>
+                        </div>
+                        <small>Agentes de IA conectados ao MySecrets não veem cartões. Só a extensão do navegador e o app do celular preenchem formulários de pagamento.</small>
+                    </div>
+
                     <div class="form-group" id="notes-group">
                         <label for="entry-notes">Notas/Observações:</label>
                         <textarea id="entry-notes" class="input-field" rows="4"></textarea>
@@ -932,6 +975,7 @@
     </div>
 
     <script src="jsQR.js"></script>
+    <script src="card-utils.js"></script>
     <script src="proton-pass-import.js"></script>
     <script src="agent-write.js"></script>
     <script src="i18n.js"></script>

@@ -276,4 +276,26 @@
     <string name="relay_publico_gravar">Save request on %1$s. Unlock your phone to see the details.</string>
     <string name="relay_encerrar_agora">End now</string>
     <string name="relay_liberacao_encerrada">Read access ended</string>
+    <string name="filtro_cartoes">Cards</string>
+    <string name="cartao">Card</string>
+    <string name="cartao_titular">Name on card</string>
+    <string name="cartao_numero">Card number</string>
+    <string name="cartao_bandeira">Brand</string>
+    <string name="cartao_validade">Expiration</string>
+    <string name="cartao_vencido">%1$s (expired)</string>
+    <string name="cartao_cvv">Security code (CVV)</string>
+    <string name="cartao_pin">Card PIN</string>
+    <string name="cartao_mes">Month (MM)</string>
+    <string name="cartao_ano">Year (YYYY)</string>
+    <string name="cartao_numero_invalido">The card number must have 12 to 19 digits.</string>
+    <string name="cartao_confira_numero">Check the number: the check digit doesn\'t match.</string>
+    <string name="cartao_validade_invalida">Invalid expiration. Use month 01–12 and a 4-digit year.</string>
+    <string name="salvar_cartao_no_mysecrets">Save this card to MySecrets?</string>
+    <string name="autofill_cards_search">MySecrets cards</string>
+    <string name="credenciais_title">Choose MySecrets for passwords</string>
+    <string name="credenciais_body">Many apps ask for the password through an Android window (Credential Manager). For MySecrets to show up there, turn it on in Passwords, passkeys and accounts.</string>
+    <string name="credenciais_abrir">Open password settings</string>
+    <string name="autofill_abrir">Open autofill settings</string>
+    <string name="credential_provider_subtitle">Passwords from your MySecrets vault</string>
+    <string name="autofill_pick_remember_title">Use this login in %1$s?</string>
 </resources>

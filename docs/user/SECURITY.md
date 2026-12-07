@@ -104,6 +104,21 @@ no MySecrets server and no account.
 - The extension can only call the tools autofill needs: it cannot list or
   search the whole vault or touch attachments.
 
+## Credit cards
+
+- Cards live in the same encrypted vault. AI assistants (MCP tools) never see
+  them: not the number, not that they exist.
+- The extension lists cards with the last 4 digits only. The full number and
+  CVV are fetched when you pick a card on the page, and go only to the frames
+  of that tab that have card fields and belong to the page's origin or to the
+  origin of the frame where you asked for the list (the payment processor's
+  iframe), on `https` pages (or `localhost`). A third-party iframe with fake
+  card fields gets nothing. The
+  card PIN is never sent to the browser. Each fill appears in the MCP
+  "Recent activity".
+- On Android, cards are offered only when the focused field is a card field;
+  nothing is filled until you tap a card.
+
 ## Passkeys (browser)
 
 - The private key is generated in the desktop app and stays in the encrypted

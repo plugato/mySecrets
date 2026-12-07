@@ -38,7 +38,7 @@
 
 - 🔐 **Seu cofre fica com você.** Os dados ficam em um único arquivo (`secrets.enc`), cifrado com AES-256-GCM. Não há servidor nem conta no MySecrets.
 - 📱 **O mesmo cofre em todo lugar.** Desktop (Windows/Linux) e Android abrem o mesmo arquivo, sincronizado pelo **seu** Google Drive. A mesclagem é feita por entrada.
-- 🧩 **Preenchimento automático no Chrome e no Android**, incluindo o código 2FA na hora certa.
+- 🧩 **Preenchimento automático no Chrome e no Android**, incluindo o código 2FA na hora certa e cartões de crédito nos formulários de pagamento.
 - 🤖 **Assistentes de IA com permissão.** Claude Code e outros clientes MCP leem credenciais com o cofre aberto, e **só gravam depois que você aprova** no app.
 - 👆 **Desbloqueio por digital**: Windows Hello no PC, biometria no Android, ou **aprovação do login do PC pelo celular**.
 
@@ -71,11 +71,14 @@
 - Sincroniza pelo Google Drive com a mesma conta
 - **Preenchimento automático no sistema todo**: apps e navegadores (Chrome, Firefox, Brave, Edge, Samsung Internet…)
 - Oferece salvar os logins novos
+- Aparece na janela de senhas dos apps (Gerenciador de credenciais, Android 14+)
+- Preenche e salva cartões de crédito
 - Desbloqueio por digital (chave no Android Keystore)
 - **Aprova o login do PC**: confere o código e encosta o dedo, na mesma rede Wi-Fi e sem servidor
 
 ### 🌐 Extensão Chrome
 - Lista os logins do site atual e preenche com um clique
+- Preenche cartões de crédito, inclusive nos campos em iframe do processador de pagamento
 - `Ctrl+Shift+A`: preenche com a primeira correspondência
 - **Nenhuma cópia do cofre no navegador**: pergunta ao app desbloqueado
 

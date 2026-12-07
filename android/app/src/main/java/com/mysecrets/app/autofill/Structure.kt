@@ -5,8 +5,33 @@ import android.text.InputType
 import android.view.View
 import android.view.autofill.AutofillId
 import org.json.JSONObject
+import com.mysecrets.app.vault.Card
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
+
+/** Um campo de cartão: id, tipo do valor (texto, data, lista) e o que ajuda a formatar. */
+class CardField(
+    val id: AutofillId,
+    val type: Int,
+    val options: List<String> = emptyList(),
+    val maxLength: Int = 0,
+    val hint: String = "",
+    val value: String? = null,
+    val dateValue: Long? = null
+)
+
+/** Campos de cartão de crédito de uma tela. */
+class CardForm(
+    val number: CardField?,
+    val holder: CardField?,
+    val exp: CardField?,
+    val expMonth: CardField?,
+    val expYear: CardField?,
+    val cvv: CardField?
+) {
+    val fields: List<CardField> get() = listOfNotNull(number, holder, exp, expMonth, expYear, cvv)
+    val ids: List<AutofillId> get() = fields.map { it.id }
+}
 
 /** O que interessa de uma tela para preencher: campos e de onde ela é. */
 class ParsedForm(
@@ -16,10 +41,17 @@ class ParsedForm(
     val password: AutofillId?,
     val otp: AutofillId?,
     val usernameValue: String?,
-    val passwordValue: String?
+    val passwordValue: String?,
+    /** Campos de cartão (número ou CVV presentes), ou null. */
+    val card: CardForm? = null,
+    /** O campo em foco é de cartão: sugere cartões em vez de logins. */
+    val cardFocused: Boolean = false
 ) {
-    val ids: List<AutofillId> get() = listOfNotNull(username, password, otp)
-    val isEmpty get() = username == null && password == null && otp == null
+    val loginIds: List<AutofillId> get() = listOfNotNull(username, password, otp)
+    val ids: List<AutofillId> get() = loginIds + (card?.ids ?: emptyList())
+    val isEmpty get() = username == null && password == null && otp == null && card == null
+    /** Mostrar cartões: o foco está num campo de cartão, ou a tela só tem cartão. */
+    val wantsCards get() = card != null && (cardFocused || loginIds.isEmpty())
 }
 
 object Structure {
@@ -28,17 +60,27 @@ object Structure {
     private val OTP = Regex("otp|one.?time|2fa|totp|verification|verifica|c[oó]digo|token|mfa|authenticator", RegexOption.IGNORE_CASE)
     private val SKIP = Regex("search|pesquis|busca|captcha|coupon|cupom", RegexOption.IGNORE_CASE)
 
-    private class Field(val id: AutofillId, val kind: String?, val value: String?)
+    private class Field(val id: AutofillId, val kind: String?, val value: String?, val node: AssistStructure.ViewNode)
+
+    private val CARD_KINDS = setOf("cc-number", "cc-name", "cc-exp", "cc-exp-month", "cc-exp-year", "cc-csc")
+    private val CARD_EXP_KINDS = setOf("cc-exp", "cc-exp-month", "cc-exp-year")
 
     fun parse(structure: AssistStructure): ParsedForm {
         var webDomain: String? = null
         val fields = mutableListOf<Field>()
+        var focused: AutofillId? = null
 
         fun visit(n: AssistStructure.ViewNode) {
             if (webDomain == null && !n.webDomain.isNullOrBlank()) webDomain = n.webDomain
             val id = n.autofillId
-            if (id != null && n.autofillType == View.AUTOFILL_TYPE_TEXT && n.visibility == View.VISIBLE) {
-                fields += Field(id, classify(n), realValue(n))
+            if (id != null && n.visibility == View.VISIBLE) {
+                if (n.isFocused) focused = id
+                when (n.autofillType) {
+                    View.AUTOFILL_TYPE_TEXT -> fields += Field(id, classify(n), realValue(n), n)
+                    // Validade em data ou lista (spinner): só como campo de cartão
+                    View.AUTOFILL_TYPE_DATE, View.AUTOFILL_TYPE_LIST ->
+                        classify(n)?.takeIf { it in CARD_EXP_KINDS }?.let { fields += Field(id, it, null, n) }
+                }
             }
             for (i in 0 until n.childCount) visit(n.getChildAt(i))
         }
@@ -52,7 +94,27 @@ object Structure {
             user = fields.subList(0, idx).lastOrNull { it.kind == null }
         }
         val otp = fields.firstOrNull { it.kind == "otp" }
-        return ParsedForm(structure.activityComponent.packageName, webDomain?.lowercase(), user?.id, pass?.id, otp?.id, user?.value, pass?.value)
+
+        fun card(kind: String) = fields.firstOrNull { it.kind == kind }?.let { cardField(it) }
+        val number = card("cc-number")
+        val cvv = card("cc-csc")
+        val cardForm = if (number != null || cvv != null) {
+            CardForm(number, card("cc-name"), card("cc-exp"), card("cc-exp-month"), card("cc-exp-year"), cvv)
+        } else null
+        val cardFocused = cardForm != null && focused != null && cardForm.ids.contains(focused)
+        return ParsedForm(structure.activityComponent.packageName, webDomain?.lowercase(), user?.id, pass?.id, otp?.id,
+            user?.value, pass?.value, cardForm, cardFocused)
+    }
+
+    private fun cardField(f: Field): CardField {
+        val n = f.node
+        val attrs = n.htmlInfo?.attributes?.associate { it.first.lowercase() to (it.second ?: "") } ?: emptyMap()
+        val max = attrs["maxlength"]?.toIntOrNull() ?: n.maxTextLength.takeIf { it > 0 } ?: 0
+        val hint = listOfNotNull(attrs["placeholder"], n.hint).joinToString(" ")
+        val options = n.autofillOptions?.map { it.toString() } ?: emptyList()
+        val listValue = n.autofillValue?.takeIf { it.isList }?.listValue?.let { options.getOrNull(it) }
+        val date = n.autofillValue?.takeIf { it.isDate }?.dateValue
+        return CardField(f.id, n.autofillType, options, max, hint, f.value ?: listValue, date)
     }
 
     /** Texto digitado no campo — sem confundir com o placeholder (o modo de compatibilidade às vezes o devolve). */
@@ -66,6 +128,8 @@ object Structure {
     private fun classify(n: AssistStructure.ViewNode): String? {
         n.autofillHints?.forEach { h ->
             val hint = h.lowercase()
+            // Cartão antes de tudo: "creditCardSecurityCode" não é senha nem código 2FA
+            Card.kindFromHint(hint)?.let { return it }
             when {
                 hint.contains("password") -> return if (hint.contains("new")) "password" else "password"
                 hint.contains("otp") || hint.contains("one-time") || hint.contains("2fa") || hint.contains("sms") -> return "otp"
@@ -77,11 +141,17 @@ object Structure {
             val attrs = html.attributes?.associate { it.first.lowercase() to (it.second ?: "") } ?: emptyMap()
             val type = attrs["type"]?.lowercase()
             val ac = attrs["autocomplete"]?.lowercase() ?: ""
-            if (type == "password") return "password"
-            if (type == "hidden" || type == "submit" || type == "button" || type == "checkbox" || type == "radio") return "skip"
             if (ac.contains("one-time-code")) return "otp"
-            if (ac.contains("username") || ac.contains("email") || type == "email") return "username"
+            Card.kindFromAutocomplete(ac)?.let { return it }
             val text = listOf(attrs["name"], attrs["id"], attrs["placeholder"], attrs["aria-label"]).joinToString(" ")
+            // CVV costuma ser type="password" e "Código de segurança" casaria com 2FA
+            if (type != "hidden" && type != "submit" && type != "button" && type != "checkbox" && type != "radio") {
+                Card.kindFromText(text)?.let { return it }
+            }
+            // Código 2FA em campo type="password": é código, não a senha do login
+            if (type == "password") return if (OTP.containsMatchIn(text) && !PASS.containsMatchIn(text)) "otp" else "password"
+            if (type == "hidden" || type == "submit" || type == "button" || type == "checkbox" || type == "radio") return "skip"
+            if (ac.contains("username") || ac.contains("email") || type == "email") return "username"
             if (SKIP.containsMatchIn(text)) return "skip"
             if (OTP.containsMatchIn(text)) return "otp"
             if (USER.containsMatchIn(text)) return "username"
@@ -89,12 +159,15 @@ object Structure {
         }
         val variation = n.inputType and InputType.TYPE_MASK_VARIATION
         val klass = n.inputType and InputType.TYPE_MASK_CLASS
+        val text = listOfNotNull(n.idEntry, n.hint, n.contentDescription?.toString()).joinToString(" ")
+        Card.kindFromText(text)?.let { return it }
+        // Código 2FA/SMS com teclado de senha (numberPassword): é código, não a senha
+        if (OTP.containsMatchIn(text) && !PASS.containsMatchIn(text)) return "otp"
         if (klass == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)) return "password"
         if (klass == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) return "password"
         if (klass == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) return "username"
-        val text = listOfNotNull(n.idEntry, n.hint, n.contentDescription?.toString()).joinToString(" ")
         if (text.isNotBlank()) {
             if (SKIP.containsMatchIn(text)) return "skip"
             if (PASS.containsMatchIn(text)) return "password"
@@ -103,6 +176,9 @@ object Structure {
         }
         return null
     }
+
+    /** Formulário "virtual" de um app que pediu senha pelo Gerenciador de credenciais. */
+    fun cmForm(pkg: String) = ParsedForm(pkg, null, null, null, null, null, null)
 
     // ===== Qual entrada do cofre serve para esta tela =====
 
