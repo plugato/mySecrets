@@ -123,7 +123,19 @@ gerenciadores (o formato CXF ainda é recente).
   `rpId` de outro site.
 - Teste manual em sites reais (ex.: webauthn.io, GitHub).
 
-## Fase 2: Android (Credential Manager)
+## Fase 2: Android (Credential Manager) — feita na 2.6.0
+
+O que ficou: `Passkeys.kt` (port de `src/lib/passkey.js`, mesmo formato no
+cofre, testado em `PasskeysTest` com uma passkey criada pelo desktop),
+`CmCaller.kt` (origem do navegador pela lista `res/raw/privileged_browsers.json`,
+que é a lista publicada pelo Google em
+`https://www.gstatic.com/gpm-passkeys-privileged-apps/apps.json`; atualizar de
+tempos em tempos) e as telas `cm_passkey_get` / `cm_passkey_create` em
+`AutofillActivity`. Sem prompt de biometria por login: cofre desbloqueado = UV,
+como no desktop. Falta teste manual num aparelho (app de exemplo do Credential
+Manager e um site real pelo Chrome).
+
+Plano original:
 
 - `CredentialProviderService` (Android 14+): responder a `BeginCreateCredential`
   e `BeginGetCredential`, abrindo uma Activity com biometria para concluir.

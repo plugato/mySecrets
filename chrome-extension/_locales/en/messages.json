@@ -262,5 +262,20 @@
   },
   "zeroEntriesFound": {
     "message": "0 entries found"
+  },
+  "cardSaveTitle": {
+    "message": "Save this card to MySecrets?"
+  },
+  "cardSaveNotNow": {
+    "message": "Not now"
+  },
+  "cardSaveButton": {
+    "message": "Save"
+  },
+  "cardSaved": {
+    "message": "Card saved to MySecrets"
+  },
+  "cardSaveFailed": {
+    "message": "Couldn't save the card"
   }
 }

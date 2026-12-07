@@ -106,7 +106,7 @@ const PAIR_TIMEOUT = 60000; // o usuário pode precisar responder a pergunta no 
 const AGENT_WRITE_TIMEOUT = parseInt(process.env.MYSECRETS_AGENT_WRITE_TIMEOUT || '260000', 10); // env: só para testes
 // Leitura com o cofre bloqueado (ou aprovação "sempre"): mesmos prazos da gravação
 const AGENT_READ_TIMEOUT = AGENT_WRITE_TIMEOUT;
-const RESULT_TYPES = new Set(['save_login_result', 'pair_result', 'agent_write_result', 'agent_read_result', 'passkey_create_result']);
+const RESULT_TYPES = new Set(['save_login_result', 'pair_result', 'agent_write_result', 'agent_read_result', 'passkey_create_result', 'save_card_result']);
 const pendingAsks = new Map();
 
 if (process.send) {
@@ -404,7 +404,7 @@ const server = http.createServer((req, res) => {
       if (!/^(chrome|moz)-extension:\/\//.test(req.headers.origin || '')) {
         return reply(200, { jsonrpc: '2.0', id: parsed.id, error: { code: -32601, message: 'Method not found' } });
       }
-      return reply(200, { jsonrpc: '2.0', id: parsed.id, ...cards.handle(parsed.method, parsed.params) });
+      return reply(200, { jsonrpc: '2.0', id: parsed.id, ...(await cards.handle(parsed.method, parsed.params, askApp)) });
     }
 
     if (parsed && passkeys.METHODS.has(parsed.method)) {

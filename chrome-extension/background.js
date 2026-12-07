@@ -8,7 +8,7 @@
 // Consequência: sem app aberto e cofre desbloqueado a extensão não tem dados.
 // Nada de senha mestra nem cópia do cofre no navegador.
 
-import { msg, parsePairingCode, validConn, pairUrl, saveDecision, displayHost } from './lib.mjs';
+import { msg, parsePairingCode, validConn, pairUrl, saveDecision, displayHost, cardFromParts } from './lib.mjs';
 
 const CONN_KEY = 'mysecrets_conn'; // { url, token }
 const UNPAIRED_KEY = 'mysecrets_unpaired'; // usuário desconectou: não reconectar sozinho
@@ -415,6 +415,97 @@ async function cardFill(msgIn, sender) {
   return { filled };
 }
 
+// ===== Salvar o cartão digitado =====
+//
+// Cada frame com campos de cartão manda o que foi digitado nele (card_typed);
+// no envio do pagamento (card_submitted) o background junta as partes, confere
+// se o número já está no cofre e, se não, a página principal pergunta se quer
+// salvar. Tudo fica em chrome.storage.session (só memória, fora do alcance das
+// páginas) e some em poucos minutos.
+
+const CARD_TYPED_KEY = 'mysecrets_card_typed';     // session: { [tabId]: { [frameId]: { at, ...campos } } }
+const CARD_PENDING_KEY = 'mysecrets_card_pending'; // session: { [tabId]: { at, host, card } }
+const CARD_FIELDS = ['number', 'holder', 'exp', 'expMonth', 'expYear', 'cvv'];
+
+// Vários frames mandam ao mesmo tempo: ler-alterar-gravar um de cada vez
+let cardTypedFila = Promise.resolve();
+function emFila(fn) {
+  const p = cardTypedFila.then(fn, fn);
+  cardTypedFila = p.catch(() => {});
+  return p;
+}
+
+function cardTyped(m, sender) {
+  if (!sender.tab || typeof sender.frameId !== 'number' || !cardPageOk(sender.url || '')) return Promise.resolve({});
+  return emFila(() => saveTypedPart(m, sender));
+}
+
+async function saveTypedPart(m, sender) {
+  const parte = { at: Date.now(), origin: originOf(sender.url) };
+  for (const k of CARD_FIELDS) if (typeof m[k] === 'string' && m[k].trim()) parte[k] = m[k].trim().slice(0, 200);
+  const all = await sessionGet(CARD_TYPED_KEY);
+  const tab = all[sender.tab.id] || {};
+  tab[sender.frameId] = parte;
+  all[sender.tab.id] = tab;
+  await chrome.storage.session.set({ [CARD_TYPED_KEY]: all });
+  // A página principal passa a avisar quando o pagamento for enviado
+  if (sender.frameId !== 0) chrome.tabs.sendMessage(sender.tab.id, { type: 'card_armed' }, { frameId: 0 }).catch(() => {});
+  return {};
+}
+
+function cardPromptView(p) {
+  const c = p.card;
+  return { host: p.host, last4: c.number.slice(-4), expMonth: c.expMonth, expYear: c.expYear };
+}
+
+async function setCardPending(tabId, pending) {
+  const all = await sessionGet(CARD_PENDING_KEY);
+  if (pending) all[tabId] = pending; else delete all[tabId];
+  await chrome.storage.session.set({ [CARD_PENDING_KEY]: all });
+}
+
+async function getCardPending(tabId) {
+  const p = (await sessionGet(CARD_PENDING_KEY))[tabId];
+  return p && Date.now() - p.at < PENDING_TTL ? p : null;
+}
+
+async function cardSubmitted(m, sender) {
+  if (!sender.tab) return {};
+  const tab = await chrome.tabs.get(sender.tab.id);
+  if (!tab || !cardPageOk(tab.url || '')) return {};
+  const card = await emFila(async () => {
+    const all = await sessionGet(CARD_TYPED_KEY);
+    // O mais recente primeiro: é o que o usuário acabou de digitar
+    const partes = Object.values(all[tab.id] || {}).filter((p) => Date.now() - p.at < PENDING_TTL).sort((a, b) => b.at - a.at);
+    const c = cardFromParts(partes);
+    if (c) {
+      delete all[tab.id];
+      await chrome.storage.session.set({ [CARD_TYPED_KEY]: all });
+    }
+    return c;
+  });
+  if (!card) return {};
+
+  const st = await status();
+  if (!st.unlocked) return {};
+  const { known } = await cardCall('mysecrets/card_known', { number: card.number });
+  if (known) return {};
+  const pending = { at: Date.now(), host: displayHost(tab.url), url: tab.url, card };
+  await setCardPending(tab.id, pending);
+  chrome.tabs.sendMessage(tab.id, { type: 'show_card_save', prompt: cardPromptView(pending) }, { frameId: 0 }).catch(() => {});
+  return {};
+}
+
+async function cardSaveDecided(m, sender) {
+  // A pergunta só existe na página principal
+  if (!sender.tab || sender.frameId !== 0) return {};
+  const pending = await getCardPending(sender.tab.id);
+  await setCardPending(sender.tab.id, null);
+  if (!pending || m.action !== 'save') return {};
+  const r = await cardCall('mysecrets/card_save', { ...pending.card, url: pending.url });
+  return { saved: !!(r && r.success) };
+}
+
 // ===== Mensagens do popup / content script =====
 
 const handlers = {
@@ -456,6 +547,13 @@ const handlers = {
   card_frame: (m, sender) => cardRegister(sender),
   card_pick: async (m, sender) => cardPick(sender.tab ? await chrome.tabs.get(sender.tab.id) : await activeTab(), sender.url),
   card_fill: (m, sender) => cardFill(m, sender),
+  card_typed: (m, sender) => cardTyped(m, sender),
+  card_submitted: (m, sender) => cardSubmitted(m, sender),
+  get_pending_card: async (m, sender) => {
+    const p = sender.tab && sender.frameId === 0 ? await getCardPending(sender.tab.id) : null;
+    return { prompt: p ? cardPromptView(p) : null };
+  },
+  card_save_decision: (m, sender) => cardSaveDecided(m, sender),
   autofill: async (msg, sender) => {
     const tab = msg.tabId ? { id: msg.tabId, url: msg.url } : (sender.tab || await activeTab());
     await fillTab(tab.id, msg.id, msg.url || tab.url || '');
@@ -496,6 +594,8 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   setPending(tabId, null).catch(() => {});
   setCardFrames(tabId, null).catch(() => {});
+  setCardPending(tabId, null).catch(() => {});
+  sessionGet(CARD_TYPED_KEY).then((t) => { delete t[tabId]; return chrome.storage.session.set({ [CARD_TYPED_KEY]: t }); }).catch(() => {});
   sessionGet(CARD_PICK_KEY).then((p) => { delete p[tabId]; return chrome.storage.session.set({ [CARD_PICK_KEY]: p }); }).catch(() => {});
 });
 // Sem limpar ao navegar: navegação de SPA também avisa, e um frame da lista

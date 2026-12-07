@@ -291,11 +291,16 @@
     <string name="cartao_confira_numero">Confira o número: o dígito verificador não bate.</string>
     <string name="cartao_validade_invalida">Validade inválida. Use mês 01–12 e ano com 4 dígitos.</string>
     <string name="salvar_cartao_no_mysecrets">Salvar este cartão no MySecrets?</string>
-    <string name="autofill_cards_search">Cartões do MySecrets</string>
     <string name="credenciais_title">Escolher o MySecrets para senhas</string>
-    <string name="credenciais_body">Muitos apps pedem a senha por uma janela do Android (Gerenciador de credenciais). Para o MySecrets aparecer nela, ative-o em Senhas, chaves de acesso e contas.</string>
+    <string name="credenciais_body">Muitos apps e navegadores pedem a senha ou a passkey por uma janela do Android (Gerenciador de credenciais). Para o MySecrets aparecer nela, ative-o em Senhas, chaves de acesso e contas.</string>
     <string name="credenciais_abrir">Abrir configurações de senhas</string>
     <string name="autofill_abrir">Abrir preenchimento automático</string>
-    <string name="credential_provider_subtitle">Senhas do seu cofre MySecrets</string>
-    <string name="autofill_pick_remember_title">Usar este login em %1$s?</string>
+    <string name="credential_provider_subtitle">Senhas e passkeys do seu cofre MySecrets</string>
+    <!-- Passkeys pelo Gerenciador de credenciais -->
+    <string name="passkey_criar_titulo">Criar passkey no MySecrets?</string>
+    <string name="passkey_site">Site: %1$s</string>
+    <string name="passkey_pelo_app">Pedido pelo app %1$s</string>
+    <string name="passkey_criar">Criar passkey</string>
+    <string name="passkey_ja_existe">Já existe uma passkey deste site no MySecrets</string>
+    <string name="passkey_app_nao_autorizado">O site %1$s não autorizou este app a usar as passkeys dele</string>
 </resources>

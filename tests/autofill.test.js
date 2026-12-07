@@ -287,3 +287,18 @@ test('nome do agente: acentos e outros alfabetos ficam; cabeçalho em latin1 ou 
   assert.strictEqual(headerText('claude-code'), 'claude-code');
   assert.strictEqual(headerText('100%'), '100%');
 });
+
+test('cardFromParts: junta frames, normaliza validade e exige número válido', async () => {
+  const { cardFromParts, luhnValid } = await lib;
+  assert.ok(luhnValid('4111 1111 1111 1111'));
+  assert.ok(!luhnValid('4111111111111112'));
+  assert.ok(!luhnValid('1234'));
+  assert.deepStrictEqual(cardFromParts([{ number: '4111-1111-1111-1111' }, { holder: ' Fulano ', exp: '7/31', cvv: '1234' }]),
+    { number: '4111111111111111', holder: 'Fulano', expMonth: '07', expYear: '2031', cvv: '1234' });
+  assert.deepStrictEqual(cardFromParts([{ number: '4111111111111111', expMonth: 'Março', expYear: '29' }]),
+    { number: '4111111111111111', holder: '', expMonth: '03', expYear: '2029', cvv: '' });
+  assert.deepStrictEqual(cardFromParts([{ number: '4111111111111111', exp: '12/2030', cvv: '12a' }]).expYear, '2030');
+  assert.strictEqual(cardFromParts([{ number: '4111111111111111', exp: '13/30' }]).expMonth, '');
+  assert.strictEqual(cardFromParts([{ number: '4111111111111112' }]), null);
+  assert.strictEqual(cardFromParts([{ holder: 'só nome' }]), null);
+});

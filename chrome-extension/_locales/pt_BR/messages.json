@@ -41,6 +41,21 @@
   "cardNotFilled": {
     "message": "Não achei os campos do cartão nesta página"
   },
+  "cardSaveButton": {
+    "message": "Salvar"
+  },
+  "cardSaveFailed": {
+    "message": "Não foi possível salvar o cartão"
+  },
+  "cardSaveNotNow": {
+    "message": "Agora não"
+  },
+  "cardSaveTitle": {
+    "message": "Salvar este cartão no MySecrets?"
+  },
+  "cardSaved": {
+    "message": "Cartão salvo no MySecrets"
+  },
   "cardWrongFrame": {
     "message": "Pedido de cartão fora da página principal"
   },

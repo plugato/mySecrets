@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-07
+
+Extension 1.8.0.
+
+### Added
+- Android: passkeys through Credential Manager (Android 14+). Sign in and create passkeys in apps and in browsers; same keys and vault format as the desktop, so a passkey created on one works on the other. Apps only get the passkeys of sites that authorize them in `assetlinks.json`.
+- Android: browsers that ask through Credential Manager now get the logins of the open site. The site comes from Android, only for browsers in the allowlist Google publishes for password managers (bundled in the app).
+- Extension: offers to save a card typed in a payment form (including fields in the payment processor's iframes) when it is not in the vault yet. The page only sees the last 4 digits.
+
+### Changed
+- Android: choosing a login in a browser never "remembers the app" on the entry (it would match every site in that browser).
+
 ## [2.5.0] - 2026-12-07
 
 Extension 1.7.0.

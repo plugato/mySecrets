@@ -240,6 +240,19 @@ function handleMcpMessage(child, msg) {
     });
     return;
   }
+  if (msg && msg.type === 'save_card') {
+    // Cartão digitado num site: o usuário já aceitou na página; o renderer grava
+    const responder = (result) => {
+      try { child.send({ type: 'save_card_result', reqId: msg.reqId, result }); } catch (_) { /* filho encerrado */ }
+    };
+    if (!win() || win().isDestroyed()) return responder({ success: false, error: t('App sem janela aberta') });
+    extensionSaves.set(msg.reqId, responder);
+    setTimeout(() => {
+      if (extensionSaves.delete(msg.reqId)) responder({ success: false, error: t('O app não respondeu') });
+    }, EXTENSION_SAVE_TIMEOUT);
+    win().webContents.send('extension-save-card', { reqId: msg.reqId, ...msg.payload });
+    return;
+  }
   if (!msg || msg.type !== 'save_login') return;
   const responder = (result) => {
     try { child.send({ type: 'save_login_result', reqId: msg.reqId, result }); } catch (_) { /* filho encerrado */ }

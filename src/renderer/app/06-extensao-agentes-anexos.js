@@ -102,6 +102,56 @@ if (window.electronAPI && window.electronAPI.onExtensionSavePasskey) {
 }
 
 /**
+ * Cartão digitado num site; o usuário aceitou "Salvar cartão" na página. O
+ * servidor local já validou os campos e conferiu que o número não está no
+ * cofre.
+ */
+async function saveCardFromExtension({ number, holder, expMonth, expYear, cvv, url }) {
+    if (!currentMasterPassword) return { success: false, error: tr('Cofre bloqueado') };
+    const campos = cardFieldsFrom({ number, holder, expMonth, expYear, cvv });
+    if (!campos.cardNumber) return { success: false, error: tr('Número de cartão inválido') };
+    const existente = currentData.find(e => !e.deletedAt && e.type === 'card' && cardDigits(e.cardNumber) === campos.cardNumber);
+    if (existente) return { success: true, id: existente.id, mode: 'exists' };
+    const now = new Date().toISOString();
+    const entry = {
+        id: generateId(),
+        type: 'card',
+        title: cardSummary(campos) || tr('Cartão'),
+        url: '',
+        username: '',
+        password: '',
+        ...campos,
+        notes: url ? tr('Salvo em {0}', { 0: url }) : '',
+        tags: ['extensao'],
+        favorite: false,
+        createdAt: now,
+        updatedAt: now
+    };
+    currentData.push(entry);
+    const result = await persistData();
+    if (!result.success) {
+        currentData = currentData.filter(e => e !== entry);
+        return { success: false, error: result.error || tr('Erro ao salvar o cofre') };
+    }
+    updateEntryCounts();
+    renderTagsSidebar();
+    handleSearch();
+    return { success: true, id: entry.id };
+}
+
+if (window.electronAPI && window.electronAPI.onExtensionSaveCard) {
+    window.electronAPI.onExtensionSaveCard(async (req) => {
+        let result;
+        try {
+            result = await saveCardFromExtension(req);
+        } catch (error) {
+            result = { success: false, error: error.message };
+        }
+        window.electronAPI.extensionSaveResult(req.reqId, result);
+    });
+}
+
+/**
  * A extensão pediu para criar uma passkey: modal em destaque com o site, a
  * conta e a página que pediu. Um pedido por vez; o foco começa em "Recusar".
  */

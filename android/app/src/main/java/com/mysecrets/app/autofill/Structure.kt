@@ -45,7 +45,9 @@ class ParsedForm(
     /** Campos de cartão (número ou CVV presentes), ou null. */
     val card: CardForm? = null,
     /** O campo em foco é de cartão: sugere cartões em vez de logins. */
-    val cardFocused: Boolean = false
+    val cardFocused: Boolean = false,
+    /** webDomain confirmado pelo sistema (navegador da lista do Gerenciador de credenciais). */
+    val webTrusted: Boolean = false
 ) {
     val loginIds: List<AutofillId> get() = listOfNotNull(username, password, otp)
     val ids: List<AutofillId> get() = loginIds + (card?.ids ?: emptyList())
@@ -177,8 +179,12 @@ object Structure {
         return null
     }
 
-    /** Formulário "virtual" de um app que pediu senha pelo Gerenciador de credenciais. */
-    fun cmForm(pkg: String) = ParsedForm(pkg, null, null, null, null, null, null)
+    /**
+     * Formulário "virtual" de quem pediu senha pelo Gerenciador de credenciais:
+     * um app, ou a página [webHost] aberta num navegador confiável.
+     */
+    fun cmForm(pkg: String, webHost: String? = null) =
+        ParsedForm(pkg, webHost, null, null, null, null, null, webTrusted = webHost != null)
 
     // ===== Qual entrada do cofre serve para esta tela =====
 
@@ -240,7 +246,7 @@ object Structure {
         if (packages != null) for (i in 0 until packages.length()) if (packages.optString(i) == form.packageName) return 100
         val host = hostOf(entry.optString("url")) ?: return 0
         val web = form.webDomain?.lowercase()?.removePrefix("www.")?.trimEnd('.')
-        if (web != null && form.packageName in BROWSERS) {
+        if (web != null && (form.webTrusted || form.packageName in BROWSERS)) {
             if (web == host) return 90
             val site = registrableDomain(web)
             if (site == null || site != registrableDomain(host)) return 0

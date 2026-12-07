@@ -291,11 +291,16 @@
     <string name="cartao_confira_numero">Check the number: the check digit doesn\'t match.</string>
     <string name="cartao_validade_invalida">Invalid expiration. Use month 01–12 and a 4-digit year.</string>
     <string name="salvar_cartao_no_mysecrets">Save this card to MySecrets?</string>
-    <string name="autofill_cards_search">MySecrets cards</string>
     <string name="credenciais_title">Choose MySecrets for passwords</string>
-    <string name="credenciais_body">Many apps ask for the password through an Android window (Credential Manager). For MySecrets to show up there, turn it on in Passwords, passkeys and accounts.</string>
+    <string name="credenciais_body">Many apps and browsers ask for the password or passkey through an Android window (Credential Manager). For MySecrets to show up there, turn it on in Passwords, passkeys and accounts.</string>
     <string name="credenciais_abrir">Open password settings</string>
     <string name="autofill_abrir">Open autofill settings</string>
-    <string name="credential_provider_subtitle">Passwords from your MySecrets vault</string>
-    <string name="autofill_pick_remember_title">Use this login in %1$s?</string>
+    <string name="credential_provider_subtitle">Passwords and passkeys from your MySecrets vault</string>
+    <!-- Passkeys pelo Gerenciador de credenciais -->
+    <string name="passkey_criar_titulo">Create a passkey in MySecrets?</string>
+    <string name="passkey_site">Site: %1$s</string>
+    <string name="passkey_pelo_app">Requested by the %1$s app</string>
+    <string name="passkey_criar">Create passkey</string>
+    <string name="passkey_ja_existe">MySecrets already has a passkey for this site</string>
+    <string name="passkey_app_nao_autorizado">%1$s hasn\'t authorized this app to use its passkeys</string>
 </resources>

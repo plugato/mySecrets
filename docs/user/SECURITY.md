@@ -118,6 +118,12 @@ no MySecrets server and no account.
   "Recent activity".
 - On Android, cards are offered only when the focused field is a card field;
   nothing is filled until you tap a card.
+- When you pay with a card that is not in the vault, the extension offers to
+  save it. What you typed stays in the extension's memory only
+  (`chrome.storage.session`, unreachable from pages) for a few minutes; the
+  page only sees the last 4 digits in the question, and only the top page can
+  answer it. The app answers "is it saved already?" with yes or no, nothing
+  else.
 
 ## Passkeys (browser)
 
@@ -139,6 +145,24 @@ no MySecrets server and no account.
 - Whatever MySecrets can't handle (conditional/autofill requests, algorithms
   other than ES256, hardware keys) and "Use another device" go to the
   browser's own implementation.
+
+## Passkeys (Android)
+
+- Same keys and format as the desktop: a passkey created on one works on the
+  other once the vault syncs. The key is generated on the phone and saved only
+  in the encrypted vault.
+- Browsers: the origin comes from Android, and only for browsers in the
+  allowlist Google publishes for password managers (package and signing
+  certificate, bundled in the app). The `rpId` is checked against it with the
+  same rules as the desktop.
+- Apps: the site must list the app (package and certificate) in its
+  `/.well-known/assetlinks.json`; otherwise MySecrets offers no passkey and
+  creates none. The response carries the app's certificate hash as origin, so
+  the site can check it too.
+- Creating asks you on a MySecrets screen (site, account, app). Signing in
+  happens only when you pick the passkey in the Android window. The vault must
+  be unlocked (fingerprint), which is reported to the site as user
+  verification, as on the desktop.
 
 ## AI assistants (MCP server)
 

@@ -652,5 +652,7 @@
   "Agentes de IA conectados ao MySecrets não veem cartões. Só a extensão do navegador e o app do celular preenchem formulários de pagamento.": "AI agents connected to MySecrets can't see cards. Only the browser extension and the phone app fill payment forms.",
   "preencheu o cartão": "filled the card",
   "Ano da validade": "Expiration year",
-  "Mês da validade": "Expiration month"
+  "Mês da validade": "Expiration month",
+  "Número de cartão inválido": "Invalid card number",
+  "Salvo em {0}": "Saved on {0}"
 }

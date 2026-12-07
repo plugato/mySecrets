@@ -7,6 +7,8 @@
 //    página principal (um iframe de campo é pequeno demais para ela).
 //  - Ao escolher, o background manda os dados só aos frames com campos de
 //    cartão desta aba, e cada um preenche o que tiver.
+//  - Cartão digitado e enviado que não está no cofre: a página principal
+//    pergunta se quer salvar.
 // O PIN do cartão nunca vem para o navegador.
 
 (() => {
@@ -272,6 +274,117 @@
     setTimeout(() => t.remove(), 3000);
   }
 
+  // ===== Cartão digitado: oferecer salvar =====
+  //
+  // Cada frame manda ao background o que foi digitado nos seus campos de
+  // cartão. No envio do pagamento (submit, Enter ou clique em "Pagar",
+  // "Finalizar"...) o background junta as partes e, se o cartão não estiver
+  // no cofre, a página principal pergunta se quer salvar.
+
+  function valorDe(el) {
+    if (!el) return '';
+    if (el.tagName === 'SELECT') {
+      const op = el.options[el.selectedIndex];
+      if (!op || !op.value) return '';
+      return /^\d/.test(op.value.trim()) ? op.value : op.textContent;
+    }
+    return el.value || '';
+  }
+
+  let armado = false; // há cartão digitado nesta aba (este frame ou outro)
+  let esperaDigitado = null;
+
+  function mandarDigitado() {
+    clearTimeout(esperaDigitado);
+    const campos = findCardFields();
+    if (!campos) return;
+    const dados = {};
+    for (const k of ['number', 'holder', 'exp', 'expMonth', 'expYear', 'cvv']) {
+      const v = valorDe(campos[k]).trim();
+      if (v) dados[k] = v;
+    }
+    if (!Object.keys(dados).length) return;
+    armado = true;
+    send({ type: 'card_typed', ...dados });
+  }
+
+  function campoDeCartao(el) {
+    if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'SELECT')) return false;
+    const campos = findCardFields();
+    return !!campos && Object.values(campos).includes(el);
+  }
+
+  document.addEventListener('input', (e) => {
+    if (!campoDeCartao(e.target)) return;
+    clearTimeout(esperaDigitado);
+    esperaDigitado = setTimeout(mandarDigitado, 300);
+  }, true);
+  document.addEventListener('change', (e) => { if (campoDeCartao(e.target)) mandarDigitado(); }, true);
+
+  const ENVIO = /pagar|pague|finaliz|conclu|confirm|comprar|assinar|\bpay\b|place.?order|checkout|purchase|\bbuy\b|subscribe|complete|submit|continu|salvar|\bsave\b|adicionar|add.?card|enviar/i;
+
+  function botaoDeEnvio(alvo) {
+    const b = alvo && alvo.closest && alvo.closest('button, input[type=submit], input[type=button], [role=button], a');
+    if (!b) return false;
+    if (b.matches('input[type=submit], button[type=submit]')) return true;
+    const texto = (b.textContent || b.value || b.getAttribute('aria-label') || '').trim();
+    return texto.length > 0 && texto.length < 60 && ENVIO.test(texto);
+  }
+
+  let ultimoEnvio = 0;
+  function enviado() {
+    if (findCardFields()) mandarDigitado();
+    if (!armado) return;
+    if (Date.now() - ultimoEnvio < 1500) return;
+    ultimoEnvio = Date.now();
+    // Espera os outros frames mandarem o que tinham (o blur do iframe chega junto)
+    setTimeout(() => send({ type: 'card_submitted' }), 400);
+  }
+
+  document.addEventListener('submit', enviado, true);
+  document.addEventListener('click', (e) => { if (botaoDeEnvio(e.target)) enviado(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && campoDeCartao(e.target)) enviado(); }, true);
+
+  function showSavePrompt(p) {
+    if (window !== window.top || !p || !p.last4) return;
+    document.getElementById('mysecrets-card-save')?.remove();
+    const host = document.createElement('div');
+    host.id = 'mysecrets-card-save';
+    host.style.cssText = 'position:fixed;top:16px;right:16px;z-index:2147483647;';
+    const root = host.attachShadow({ mode: 'closed' });
+    root.innerHTML = `
+      <style>
+        .caixa { width: min(340px, 90vw); border-radius: 12px; background: #fff; color: #1d1d1f; padding: 14px 16px;
+          box-shadow: 0 8px 28px rgba(0,0,0,.3); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        @media (prefers-color-scheme: dark) { .caixa { background: #1f2024; color: #ececec; } .sub { color: #a0a4ab !important; } }
+        .titulo { font-weight: 600; font-size: 15px; }
+        .sub { color: #5f6368; font-size: 13px; margin-top: 4px; }
+        .botoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+        button { border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; font: inherit; }
+        .nao { background: rgba(127,127,127,.15); color: inherit; }
+        .sim { background: #2196F3; color: #fff; font-weight: 600; }
+        .sim:hover { background: #1976D2; }
+      </style>
+      <div class="caixa" role="dialog" aria-live="polite"><div class="titulo"></div><div class="sub"></div>
+        <div class="botoes"><button type="button" class="nao"></button><button type="button" class="sim"></button></div></div>`;
+    root.querySelector('.titulo').textContent = msg('cardSaveTitle', 'Salvar este cartão no MySecrets?');
+    const validade = p.expMonth && p.expYear ? `${p.expMonth}/${String(p.expYear).slice(-2)}` : '';
+    root.querySelector('.sub').textContent = [`•••• ${p.last4}`, validade, p.host].filter(Boolean).join(' · ');
+    root.querySelector('.nao').textContent = msg('cardSaveNotNow', 'Agora não');
+    root.querySelector('.sim').textContent = msg('cardSaveButton', 'Salvar');
+    const decidir = (action) => {
+      host.remove();
+      send({ type: 'card_save_decision', action }, (r) => {
+        if (action !== 'save') return;
+        if (r && r.success && r.saved) toast(msg('cardSaved', 'Cartão salvo no MySecrets'));
+        else toast((r && r.error) || msg('cardSaveFailed', 'Não foi possível salvar o cartão'), true);
+      });
+    };
+    root.querySelector('.nao').addEventListener('click', () => decidir('dismiss'));
+    root.querySelector('.sim').addEventListener('click', () => decidir('save'));
+    document.documentElement.appendChild(host);
+  }
+
   // ===== Mensagens do background =====
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -280,6 +393,15 @@
       // O frame navegou para outra origem depois de se registrar: não preenche
       if (message.origin && message.origin !== location.origin) { sendResponse({ filled: 0 }); return false; }
       sendResponse({ filled: fillCard(message.card || {}) });
+      return false;
+    }
+    if (message.type === 'card_armed') {
+      armado = true;
+      return false;
+    }
+    if (message.type === 'show_card_save' && window === window.top) {
+      showSavePrompt(message.prompt);
+      sendResponse({ ok: true });
       return false;
     }
     if (message.type === 'show_card_picker' && window === window.top) {
@@ -324,6 +446,9 @@
     clearTimeout(espera);
     espera = setTimeout(check, 700);
   }).observe(document.documentElement, { childList: true, subtree: true });
+
+  // Pagamento que levou a outra página: a pergunta aparece nela
+  if (window === window.top) send({ type: 'get_pending_card' }, (r) => { if (r && r.prompt) showSavePrompt(r.prompt); });
 
   if (document.readyState === 'complete') check();
   else window.addEventListener('load', check);

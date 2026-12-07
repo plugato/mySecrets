@@ -208,7 +208,7 @@ class MySecretsAutofillService : AutofillService() {
 
         /** App nativo (não navegador): sites que só casam pelo nome do pacote e ainda não foram consultados. */
         fun pendingAssetLinks(ctx: Context, form: ParsedForm): List<String> {
-            if (form.packageName in Structure.BROWSERS) return emptyList()
+            if (form.webTrusted || form.packageName in Structure.BROWSERS) return emptyList()
             return Vault.entries.value.asSequence()
                 .filter { !it.has("deletedAt") && it.optString("type", "login") == "login" }
                 .filter { e -> e.optJSONArray("androidPackages")?.let { a -> (0 until a.length()).none { a.optString(it) == form.packageName } } ?: true }

@@ -125,7 +125,7 @@ test('criar: excluída → InvalidStateError; senão sobe ao app e devolve a res
 
 test('cartões: agentes não veem (nem pelo método nem pelas ferramentas MCP)', async (t) => {
   const { chamar } = await servidor(t);
-  for (const m of ['mysecrets/card_list', 'mysecrets/card_get']) {
+  for (const m of ['mysecrets/card_list', 'mysecrets/card_get', 'mysecrets/card_known', 'mysecrets/card_save']) {
     const r = await chamar(m, { id: 'c1' }, null);
     assert.strictEqual(r.error && r.error.code, -32601, m);
   }
@@ -152,4 +152,25 @@ test('cartões: a lista da extensão só traz o final; card_get preenche e fica 
 
   const nada = await chamar('mysecrets/card_get', { id: 'l1' });
   assert.ok(nada.error, 'um login não sai como cartão');
+});
+
+test('cartões: card_known só diz sim/não; card_save valida e sobe ao app só cartão novo', async (t) => {
+  const { child, chamar } = await servidor(t);
+  assert.deepStrictEqual((await chamar('mysecrets/card_known', { number: '5555 5555 5555 4444' })).result, { known: true });
+  assert.deepStrictEqual((await chamar('mysecrets/card_known', { number: '4000056655665556' })).result, { known: false });
+  assert.ok((await chamar('mysecrets/card_known', { number: '123' })).error);
+
+  const pedidos = [];
+  child.on('message', (m) => {
+    if (m.type !== 'save_card') return;
+    pedidos.push(m.payload);
+    child.send({ type: 'save_card_result', reqId: m.reqId, result: { success: true, id: 'c9' } });
+  });
+  const jaTem = await chamar('mysecrets/card_save', { number: '5555555555554444' });
+  assert.deepStrictEqual(jaTem.result, { success: true, mode: 'exists' });
+  const ok = await chamar('mysecrets/card_save', {
+    number: '4000 0566 5566 5556', holder: ' Fulano ', expMonth: '07', expYear: '2031', cvv: '12345', url: 'https://loja.com/checkout?x=1', extra: 'ignorado'
+  });
+  assert.deepStrictEqual(ok.result, { success: true, id: 'c9', mode: 'new' });
+  assert.deepStrictEqual(pedidos, [{ number: '4000056655665556', holder: 'Fulano', expMonth: '07', expYear: '2031', cvv: '', url: 'https://loja.com' }]);
 });

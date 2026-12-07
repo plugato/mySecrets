@@ -50,7 +50,9 @@ function setup() {
       rpcCalls.push({ name: body.method, args: body.params });
       const result = body.method === 'mysecrets/card_list'
         ? { cards: [{ id: 'c1', title: 'Nubank', brand: 'mastercard', last4: '4444' }] }
-        : { id: 'c1', number: '5555555555554444', holder: 'EU', expMonth: '02', expYear: '2099', cvv: '321' };
+        : body.method === 'mysecrets/card_known' ? { known: body.params.number === '5555555555554444' }
+          : body.method === 'mysecrets/card_save' ? { success: true, id: 'novo', mode: 'new' }
+            : { id: 'c1', number: '5555555555554444', holder: 'EU', expMonth: '02', expYear: '2099', cvv: '321' };
       return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: body.id, result }) };
     }
     const { name, arguments: args } = body.params;
@@ -280,4 +282,47 @@ test('cartão: escolha vinda de um iframe e página http são recusadas', async 
   env.tabs.set(1, { id: 1, url: 'http://loja.exemplo.com/checkout' });
   const http = await ask(env.listeners, { type: 'card_pick' }, { tab: { id: 1 }, frameId: 0, url: 'http://loja.exemplo.com/checkout' });
   assert.strictEqual(http.success, false);
+});
+
+// ===== Salvar o cartão digitado =====
+
+const PAGINA = { tab: { id: 1 }, frameId: 0, url: 'https://loja.com/checkout' };
+const PSP_FRAME = { tab: { id: 1 }, frameId: 7, url: 'https://pay.psp.com/campo' };
+
+test('cartão digitado: junta os frames e pergunta só na página principal', async () => {
+  const env = setup();
+  env.tabs.set(1, { id: 1, url: 'https://loja.com/checkout' });
+  await loadBackground();
+  await ask(env.listeners, { type: 'card_typed', number: '4111 1111 1111 1111', cvv: '123' }, PSP_FRAME);
+  await ask(env.listeners, { type: 'card_typed', holder: 'FULANO', exp: '07/31' }, PAGINA);
+  assert.ok(env.sent.some((s) => s.msg.type === 'card_armed' && s.opts.frameId === 0), 'página principal armada');
+  await ask(env.listeners, { type: 'card_submitted' }, PAGINA);
+  const p = env.sent.find((s) => s.msg.type === 'show_card_save');
+  assert.strictEqual(p.opts.frameId, 0);
+  assert.deepStrictEqual(p.msg.prompt, { host: 'loja.com', last4: '1111', expMonth: '07', expYear: '2031' });
+  assert.ok(!JSON.stringify(p.msg).includes('4111111111111111'), 'número inteiro não vai para a página');
+
+  // Só a página principal decide; um iframe não salva
+  assert.deepStrictEqual(await ask(env.listeners, { type: 'card_save_decision', action: 'save' }, PSP_FRAME), { success: true });
+  const r = await ask(env.listeners, { type: 'card_save_decision', action: 'save' }, PAGINA);
+  assert.strictEqual(r.saved, true);
+  const save = env.rpcCalls.find((c) => c.name === 'mysecrets/card_save');
+  assert.deepStrictEqual(save.args, { number: '4111111111111111', holder: 'FULANO', expMonth: '07', expYear: '2031', cvv: '123', url: 'https://loja.com/checkout' });
+  // Decidido: não pergunta de novo
+  assert.strictEqual((await ask(env.listeners, { type: 'get_pending_card' }, PAGINA)).prompt, null);
+});
+
+test('cartão digitado: já no cofre, número inválido ou página http não perguntam', async () => {
+  const env = setup();
+  env.tabs.set(1, { id: 1, url: 'https://loja.com/checkout' });
+  await loadBackground();
+  await ask(env.listeners, { type: 'card_typed', number: '5555 5555 5555 4444' }, PAGINA);
+  await ask(env.listeners, { type: 'card_submitted' }, PAGINA);
+  await ask(env.listeners, { type: 'card_typed', number: '4111 1111 1111 1112' }, PAGINA); // Luhn falha
+  await ask(env.listeners, { type: 'card_submitted' }, PAGINA);
+  env.tabs.set(1, { id: 1, url: 'http://loja.com/checkout' });
+  await ask(env.listeners, { type: 'card_typed', number: '4111111111111111' }, { ...PAGINA, url: 'http://loja.com/checkout' });
+  await ask(env.listeners, { type: 'card_submitted' }, PAGINA);
+  assert.ok(!env.sent.some((s) => s.msg.type === 'show_card_save'));
+  assert.ok(!env.rpcCalls.some((c) => c.name === 'mysecrets/card_save'));
 });

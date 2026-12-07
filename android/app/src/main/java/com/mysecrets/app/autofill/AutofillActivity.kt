@@ -49,10 +49,26 @@ import com.mysecrets.app.vault.Vault
 import kotlinx.coroutines.launch
 import androidx.credentials.CreatePasswordRequest
 import androidx.credentials.CreatePasswordResponse
+import androidx.credentials.CreatePublicKeyCredentialRequest
+import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.GetCredentialResponse
+import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.PasswordCredential
+import androidx.credentials.PublicKeyCredential
+import androidx.credentials.exceptions.domerrors.DomError
+import androidx.credentials.exceptions.domerrors.InvalidStateError
+import androidx.credentials.exceptions.domerrors.NotAllowedError
+import androidx.credentials.exceptions.domerrors.NotSupportedError
+import androidx.credentials.exceptions.domerrors.SecurityError
+import androidx.credentials.exceptions.domerrors.UnknownError
+import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
+import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentialDomException
 import androidx.credentials.provider.BeginGetPasswordOption
+import androidx.credentials.provider.BeginGetPublicKeyCredentialOption
+import androidx.credentials.provider.CallingAppInfo
 import androidx.credentials.provider.PendingIntentHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.mysecrets.app.vault.Card
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,7 +83,8 @@ import org.json.JSONObject
  *  - CONFIRM: app que só casa com o site pelo nome do pacote (o site não
  *             confirma pelo assetlinks.json): o usuário decide antes de preencher.
  * E as do Gerenciador de credenciais (MySecretsCredentialService, "cm_"):
- * desbloquear, entregar a senha escolhida, confirmar, procurar e salvar.
+ * desbloquear, entregar a senha escolhida, confirmar, procurar e salvar;
+ * entrar com passkey e criar passkey.
  */
 class AutofillActivity : FragmentActivity() {
 
@@ -85,6 +102,8 @@ class AutofillActivity : FragmentActivity() {
         const val MODE_CM_CONFIRM = "cm_confirm"
         const val MODE_CM_PICK = "cm_pick"
         const val MODE_CM_CREATE = "cm_create"
+        const val MODE_CM_PASSKEY_GET = "cm_passkey_get"
+        const val MODE_CM_PASSKEY_CREATE = "cm_passkey_create"
         @Volatile var pendingSave: PendingSave? = null
         @Volatile var pendingCard: PendingCard? = null
 
@@ -117,6 +136,8 @@ class AutofillActivity : FragmentActivity() {
     private var mode = MODE_PICK
     /** Pedido do Gerenciador de credenciais (resposta em PendingIntentHandler, não em dataset). */
     private val cm get() = mode.startsWith("cm_")
+    /** Quem pediu pelo Gerenciador de credenciais (app, ou página num navegador confiável). */
+    private var caller: CmCaller? = null
 
     @Suppress("DEPRECATION")
     private fun id(key: String): AutofillId? = intent.getParcelableExtra(key)
@@ -128,9 +149,11 @@ class AutofillActivity : FragmentActivity() {
         mode = intent.getStringExtra("mode") ?: MODE_PICK
         val pkg = intent.getStringExtra("pkg") ?: ""
         val cached = synchronized(forms) { forms[intent.getIntExtra("formKey", -1)] }
-        form = if (cm) Structure.cmForm(pkg)
+        if (cm) caller = callingAppInfo()?.let { CmCaller.of(this, it) }
+        form = if (cm) caller?.form() ?: Structure.cmForm(pkg)
             else cached ?: ParsedForm(pkg, intent.getStringExtra("web"), id("user"), id("pass"), id("otp"), null, null)
         if (mode == MODE_CM_CREATE && !loadCreateRequest()) { finish(); return }
+        if (mode == MODE_CM_PASSKEY_CREATE && caller == null) { finish(); return }
 
         setContent {
             MySecretsTheme {
@@ -150,6 +173,8 @@ class AutofillActivity : FragmentActivity() {
                         MODE_SAVE_CARD -> SaveCardScreen()
                         MODE_CONFIRM, MODE_CM_CONFIRM -> ConfirmScreen(intent.getStringExtra("entry")?.let { Vault.find(it) })
                         MODE_CM_GET -> CmGet()
+                        MODE_CM_PASSKEY_GET -> PasskeyGet()
+                        MODE_CM_PASSKEY_CREATE -> PasskeyCreateScreen()
                         else -> PickScreen()
                     }
                 }
@@ -193,7 +218,8 @@ class AutofillActivity : FragmentActivity() {
 
     /** App nativo que ainda não está ligado à entrada pelo pacote nem pelo site. */
     private fun needsConfirm(e: JSONObject): Boolean {
-        if (form.packageName in Structure.BROWSERS) return false
+        // Navegador: nunca "lembrar o app" (a entrada valeria para qualquer site nele)
+        if (form.webTrusted || form.packageName in Structure.BROWSERS) return false
         val s = Structure.score(e, form) { host -> AssetLinks.cached(this, host, form.packageName) }
         return s != 100 && s != Structure.APP_VERIFIED
     }
@@ -314,7 +340,7 @@ class AutofillActivity : FragmentActivity() {
         }
     }
 
-    private fun ParsedForm.copyFor(p: PendingSave) = ParsedForm(p.packageName, p.webDomain, username, password, otp, null, null)
+    private fun ParsedForm.copyFor(p: PendingSave) = ParsedForm(p.packageName, p.webDomain, username, password, otp, null, null, webTrusted = webTrusted)
 
     /** Mesmo formato do "salvar login" da extensão (saveLoginFromExtension no desktop). */
     private suspend fun save(p: PendingSave, existing: JSONObject?) {
@@ -350,17 +376,27 @@ class AutofillActivity : FragmentActivity() {
         Vault.upsert(e)
     }
 
-    /** Depois da digital: as senhas deste app para a janela do sistema. */
+    private fun callingAppInfo(): CallingAppInfo? = when (mode) {
+        MODE_CM_UNLOCK -> PendingIntentHandler.retrieveBeginGetCredentialRequest(intent)?.callingAppInfo
+        MODE_CM_CREATE, MODE_CM_PASSKEY_CREATE -> PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent)?.callingAppInfo
+        else -> PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)?.callingAppInfo
+    }
+
+    /** Depois da digital: as senhas e passkeys deste app (ou site) para a janela do sistema. */
     private fun finishCmUnlock() {
         if (finished) return
         finished = true
         val req = PendingIntentHandler.retrieveBeginGetCredentialRequest(intent)
-        val options = req?.beginGetCredentialOptions?.filterIsInstance<BeginGetPasswordOption>().orEmpty()
-        if (options.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { finish(); return }
-        val r = Intent()
-        PendingIntentHandler.setBeginGetCredentialResponse(r, MySecretsCredentialService.buildGetResponse(this, form.packageName, options))
-        setResult(RESULT_OK, r)
-        finish()
+        val options = req?.beginGetCredentialOptions?.filter { it is BeginGetPasswordOption || it is BeginGetPublicKeyCredentialOption }.orEmpty()
+        val c = caller
+        if (options.isEmpty() || c == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { finish(); return }
+        // Pode precisar perguntar ao site (assetlinks.json): fora da thread principal
+        Thread {
+            MySecretsCredentialService.checkSites(this, c, options) { isFinishing }
+            val r = Intent()
+            PendingIntentHandler.setBeginGetCredentialResponse(r, MySecretsCredentialService.buildGetResponse(this, c, options))
+            runOnUiThread { setResult(RESULT_OK, r); finish() }
+        }.start()
     }
 
     /** "Salvar senha" de um app pelo Gerenciador de credenciais. */
@@ -368,7 +404,8 @@ class AutofillActivity : FragmentActivity() {
         val req = PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent) ?: return false
         val pw = req.callingRequest as? CreatePasswordRequest ?: return false
         if (pw.password.isEmpty()) return false
-        pendingSave = PendingSave(null, req.callingAppInfo.packageName, pw.id, pw.password)
+        // Página num navegador confiável: o login é do site, não do navegador
+        pendingSave = PendingSave(caller?.webHost, req.callingAppInfo.packageName, pw.id, pw.password)
         return true
     }
 
@@ -423,6 +460,113 @@ class AutofillActivity : FragmentActivity() {
             .put("createdAt", now)
             .put("updatedAt", now)
         Vault.upsert(e)
+    }
+
+    // ===== Passkeys (Gerenciador de credenciais) =====
+
+    private fun domError(e: Exception): DomError = when ((e as? Passkeys.PasskeyError)?.domName) {
+        "InvalidStateError" -> InvalidStateError()
+        "NotAllowedError" -> NotAllowedError()
+        "SecurityError" -> SecurityError()
+        "NotSupportedError" -> NotSupportedError()
+        else -> UnknownError()
+    }
+
+    /** Passkey escolhida na janela do sistema: confere o site de novo e assina. */
+    @androidx.compose.runtime.Composable
+    private fun PasskeyGet() {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val r = Intent()
+            try {
+                val json = withContext(Dispatchers.IO) { signPasskey() }
+                PendingIntentHandler.setGetCredentialResponse(r, GetCredentialResponse(PublicKeyCredential(json)))
+            } catch (e: Exception) {
+                PendingIntentHandler.setGetCredentialException(r, GetPublicKeyCredentialDomException(domError(e), e.message))
+            }
+            setResult(RESULT_OK, r)
+            finish()
+        }
+    }
+
+    private fun signPasskey(): String {
+        val req = PendingIntentHandler.retrieveProviderGetCredentialRequest(intent)
+            ?: throw Passkeys.PasskeyError("NotAllowedError", "pedido ausente")
+        val option = req.credentialOptions.filterIsInstance<GetPublicKeyCredentialOption>().firstOrNull()
+            ?: throw Passkeys.PasskeyError("NotAllowedError", "pedido sem passkey")
+        val c = caller ?: throw Passkeys.PasskeyError("NotAllowedError", "app desconhecido")
+        val parsed = Passkeys.parseGet(option.requestJson)
+        val rp = c.rpFor(this, parsed.rpId, network = true)
+        val e = intent.getStringExtra("entry")?.let { Vault.find(it) }
+        val pk = e?.let { Passkeys.matching(listOf(it), rp, parsed.allow).firstOrNull() }?.optJSONObject("passkey")
+            ?: throw Passkeys.PasskeyError("NotAllowedError", "passkey não encontrada")
+        return Passkeys.get(pk, rp, parsed.challenge, c.origin!!, c.nativePackage, option.clientDataHash)
+    }
+
+    private class PasskeyAsk(val rp: String, val req: Passkeys.CreateRequest)
+
+    /** Criar passkey: confere o site, mostra site e conta, e só cria se o usuário aceitar. */
+    @androidx.compose.runtime.Composable
+    private fun PasskeyCreateScreen() {
+        val scope = rememberCoroutineScope()
+        var ask by remember { mutableStateOf<PasskeyAsk?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            try {
+                ask = withContext(Dispatchers.IO) { loadPasskeyCreate() }
+            } catch (e: Exception) {
+                failCreate(e)
+            }
+        }
+        val a = ask ?: return
+        val c = caller ?: return
+        val conta = a.req.userName.ifBlank { a.req.displayName }
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(str(R.string.passkey_criar_titulo), style = MaterialTheme.typography.headlineSmall)
+            Text(str(R.string.passkey_site, a.rp))
+            if (conta.isNotBlank()) Text(str(R.string.usuario_2, conta))
+            if (c.webOrigin == null) Text(str(R.string.passkey_pelo_app, appName(c.pkg)))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = { finish() }) { Text(str(R.string.cancelar)) }
+                Button(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val created = Passkeys.create(a.rp, a.req, c.origin!!, c.nativePackage)
+                            Vault.upsert(Passkeys.entry(Vault.newId(), Vault.now(), created.passkey))
+                            val r = Intent()
+                            PendingIntentHandler.setCreateCredentialResponse(r, CreatePublicKeyCredentialResponse(created.responseJson))
+                            setResult(RESULT_OK, r)
+                            finish()
+                        } catch (e: Exception) {
+                            failCreate(e)
+                        }
+                    }
+                }) { Text(str(R.string.passkey_criar)) }
+            }
+        }
+    }
+
+    private fun loadPasskeyCreate(): PasskeyAsk {
+        val req = PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent)
+            ?: throw Passkeys.PasskeyError("NotAllowedError", "pedido ausente")
+        val pk = req.callingRequest as? CreatePublicKeyCredentialRequest
+            ?: throw Passkeys.PasskeyError("NotSupportedError", "pedido sem passkey")
+        val c = caller ?: throw Passkeys.PasskeyError("NotAllowedError", "app desconhecido")
+        val parsed = Passkeys.parseCreate(pk.requestJson)
+        val rp = c.rpFor(this, parsed.rpId, network = true)
+        // O site pediu para não criar de novo uma passkey que já existe
+        if (Passkeys.matching(Vault.entries.value, rp, parsed.exclude).isNotEmpty() && parsed.exclude.isNotEmpty()) {
+            throw Passkeys.PasskeyError("InvalidStateError", getString(R.string.passkey_ja_existe))
+        }
+        if (!parsed.es256) throw Passkeys.PasskeyError("NotSupportedError", "O site não aceita chaves ES256")
+        return PasskeyAsk(rp, parsed)
+    }
+
+    private fun failCreate(e: Exception) {
+        val r = Intent()
+        PendingIntentHandler.setCreateCredentialException(r, CreatePublicKeyCredentialDomException(domError(e), e.message))
+        setResult(RESULT_OK, r)
+        finish()
     }
 
     private fun appName(pkg: String) = try {

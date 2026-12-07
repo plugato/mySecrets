@@ -434,6 +434,18 @@ test('pela interface: criar o cofre, adicionar uma entrada, bloquear e desbloque
     await ev(`document.querySelector('[data-action="reveal-card"]').click();`);
     assert.ok((await ev(`return document.getElementById('entry-details').textContent`)).includes('5555 5555 5555 4444'), '"Mostrar" revela o número');
 
+    // Cartão digitado num site (extensão → servidor local → app): grava uma vez só
+    const salvo = JSON.parse(await ev(`return JSON.stringify(await saveCardFromExtension({ number: '4111111111111111', holder: 'FULANO', expMonth: '07', expYear: '2031', cvv: '123', url: 'https://loja.com' }))`));
+    assert.strictEqual(salvo.success, true);
+    const repetido = JSON.parse(await ev(`return JSON.stringify(await saveCardFromExtension({ number: '4111 1111 1111 1111' }))`));
+    assert.deepStrictEqual([repetido.mode, repetido.id], ['exists', salvo.id]);
+    const cartoes = JSON.parse(decryptVault(JSON.parse(fs.readFileSync(path.join(ui.vaultDir, 'secrets.enc'), 'utf8')), 'Senha-Mestra-Forte-123!')).filter((e) => e.type === 'card');
+    const novo = cartoes.find((e) => e.id === salvo.id);
+    assert.strictEqual(cartoes.length, 2);
+    assert.deepStrictEqual([novo.title, novo.cardBrand, novo.cardExpMonth, novo.cardExpYear, novo.cardCvv, novo.cardHolder, novo.tags],
+      ['Visa •••• 1111', 'visa', '07', '2031', '123', 'FULANO', ['extensao']]);
+    assert.ok(await esperar(`document.getElementById('entries-list').textContent.includes('Visa •••• 1111')`), 'aparece na lista');
+
     await ev(`document.getElementById('lock-btn').click();`);
     assert.ok(await esperar(visivel('login-form') + ` && !document.body.innerHTML.includes('Conta pela interface')`), 'bloqueado e sem dados na página');
 
