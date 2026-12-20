@@ -1,0 +1,1 @@
+Senhas, MFA, passkeys e notas num cofre criptografado, junto com o seu PC.

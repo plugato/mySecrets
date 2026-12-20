@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +49,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mysecrets.app.otp.Otp
@@ -63,12 +70,13 @@ private fun Field(label: String, value: String, secret: Boolean = false, mono: B
     if (value.isBlank()) return
     val ctx = LocalContext.current
     var show by remember { mutableStateOf(!secret) }
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SelectionContainer {
-                    Text(if (show) value else "••••••••••", fontFamily = if (mono || secret) FontFamily.Monospace else null)
+                    Text(if (show) value else "••••••••••", fontFamily = if (mono || secret) FontFamily.Monospace else null,
+                        style = MaterialTheme.typography.bodyLarge)
                 }
             }
             extra?.invoke()
@@ -84,15 +92,16 @@ private fun OtpCard(label: String, mfa: JSONObject) {
     val scope = rememberCoroutineScope()
     val now = rememberNow()
     val code = Otp.forEntry(mfa, now)
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 if (code == null) {
                     Text(str(R.string.segredo_mfa_invalido), color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text(code.code.chunked(3).joinToString(" "), fontSize = 28.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    if (code.period > 0) Text(str(R.string.expira_em_s, code.remaining), style = MaterialTheme.typography.labelSmall)
+                    Text(code.code.chunked(3).joinToString(" "), fontSize = 32.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (code.period > 0) CountdownLabel(code.remaining, code.period)
                 }
             }
             if (mfa.optString("mfaAlgorithm") == "hotp") {
@@ -109,7 +118,7 @@ private fun OtpCard(label: String, mfa: JSONObject) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit) {
     val ctx = LocalContext.current
@@ -141,7 +150,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit) {
 
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(entryTitle(e), maxLines = 1) },
+            title = {},
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, str(R.string.voltar)) } },
             actions = {
                 if (!trashed) {
@@ -163,8 +172,15 @@ fun DetailScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit) {
         )
     }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(typeLabel(type), style = MaterialTheme.typography.labelLarge)
-            if (trashed) Text(str(R.string.esta_entrada_esta_na_lixeira), color = MaterialTheme.colorScheme.error)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                TypeTile(type, size = 56.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(entryTitle(e), style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(typeLabel(type), style = MaterialTheme.typography.bodyMedium, color = typeColor(type))
+                }
+            }
+            if (trashed) ErrorBanner(str(R.string.esta_entrada_esta_na_lixeira))
             val url = e.optString("url")
             Field(str(R.string.site), url, extra = {
                 IconButton(onClick = {
@@ -200,10 +216,12 @@ fun DetailScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit) {
             e.optJSONArray("attachments")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val a = arr.optJSONObject(i) ?: continue
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AttachFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(str(R.string.anexo), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(str(R.string.anexo), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(a.optString("name"))
                                 Text("${a.optLong("size") / 1024} KB", style = MaterialTheme.typography.labelSmall)
                             }
@@ -213,10 +231,21 @@ fun DetailScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit) {
                 }
             }
             val tags = e.optJSONArray("tags")
-            if (tags != null && tags.length() > 0) Text(str(R.string.tags) + (0 until tags.length()).joinToString(", ") { tags.optString(it) }, style = MaterialTheme.typography.bodySmall)
+            if (tags != null && tags.length() > 0) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0 until tags.length()).map { tags.optString(it) }.filter { it.isNotBlank() }.forEach { t ->
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = CircleShape) {
+                            Text("#$t", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
             val hist = e.optJSONArray("passwordHistory")?.length() ?: 0
-            if (hist > 0) Text(str(R.string.senha_s_anterior_es_no_historico, hist), style = MaterialTheme.typography.bodySmall)
-            Text(str(R.string.atualizado_em, e.optString("updatedAt").take(16).replace('T', ' ')), style = MaterialTheme.typography.bodySmall)
+            if (hist > 0) Text(str(R.string.senha_s_anterior_es_no_historico, hist), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(str(R.string.atualizado_em, e.optString("updatedAt").take(16).replace('T', ' ')), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 

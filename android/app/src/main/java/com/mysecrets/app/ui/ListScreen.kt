@@ -18,27 +18,46 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Token
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -111,74 +130,143 @@ fun ListScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onSettings: () -> Un
             .any { it.contains(q, true) } || (e.optJSONArray("tags")?.toString()?.contains(q, true) ?: false)
     }.sortedWith(compareByDescending<JSONObject> { it.optBoolean("favorite") }.thenBy { entryTitle(it).lowercase() })
 
+    val listState = rememberLazyListState()
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("MySecrets") },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BrandLogo(size = 32.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text("MySecrets")
+                    }
+                },
                 actions = {
                     if (sync.connected) IconButton(onClick = { scope.launch { DriveSync.syncNow() } }) { Icon(Icons.Default.Sync, str(R.string.sincronizar)) }
-                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, str(R.string.configuracoes)) }
-                    IconButton(onClick = { Vault.lock() }) { Icon(Icons.Default.Lock, str(R.string.bloquear)) }
+                    IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, str(R.string.configuracoes)) }
+                    IconButton(onClick = { Vault.lock() }) { Icon(Icons.Outlined.Lock, str(R.string.bloquear)) }
                 }
             )
         },
         floatingActionButton = {
-            if (filter != "trash") FloatingActionButton(onClick = onNew) { Icon(Icons.Default.Add, str(R.string.nova_entrada)) }
+            if (filter != "trash") ExtendedFloatingActionButton(
+                onClick = onNew,
+                expanded = !listState.canScrollBackward,
+                icon = { Icon(Icons.Default.Add, null) },
+                text = { Text(str(R.string.nova_entrada)) }
+            )
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (sync.syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (sync.lastError != null) {
-                Text(str(R.string.sincronizacao, sync.lastError), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            }
-            OutlinedTextField(
+            if (sync.lastError != null) ErrorBanner(str(R.string.sincronizacao, sync.lastError), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            TextField(
                 value = q, onValueChange = { q = it }, singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Icons.Default.Close, str(R.string.limpar)) } },
                 placeholder = { Text(str(R.string.pesquisar)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FILTERS.forEach { (k, label) -> FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(label) }) }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FILTERS.forEach { (k, label) ->
+                    FilterChip(
+                        selected = filter == k, onClick = { filter = k }, label = { Text(label) },
+                        leadingIcon = if (filter == k) { { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null
+                    )
+                }
             }
             if (list.isEmpty()) {
-                Text(if (entries.isEmpty()) str(R.string.cofre_vazio_toque_em_para_adicionar) else str(R.string.nada_encontrado),
-                    modifier = Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium)
+                EmptyState(
+                    icon = if (entries.isEmpty()) Icons.Outlined.Lock else Icons.Default.SearchOff,
+                    title = if (entries.isEmpty()) str(R.string.lista_vazia_titulo) else str(R.string.lista_nada_titulo),
+                    text = if (entries.isEmpty()) str(R.string.cofre_vazio_toque_em_para_adicionar) else str(R.string.nada_encontrado)
+                )
             }
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 items(list, key = { it.optString("id") }) { e ->
-                    val type = e.optString("type", "login")
-                    val code = if (type == "mfa") Otp.forEntry(e, now) else null
-                    ListItem(
-                        leadingContent = { Icon(typeIcon(type), null) },
-                        headlineContent = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(entryTitle(e), maxLines = 1)
-                                if (e.optBoolean("favorite")) Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        },
-                        supportingContent = {
-                            val sub = when (type) {
-                                "login" -> e.optString("username").ifBlank { e.optString("url") }
-                                "note" -> e.optString("notes").take(60)
-                                "card" -> listOf(com.mysecrets.app.vault.Card.summary(e), com.mysecrets.app.vault.Card.expiryLabel(e)).filter { it.isNotBlank() }.joinToString(" · ")
-                                else -> typeLabel(type)
-                            }
-                            if (sub.isNotBlank()) Text(sub, maxLines = 1)
-                        },
-                        trailingContent = {
-                            if (code != null) {
-                                Column(Modifier.clickable { copySecret(ctx, str(R.string.codigo_2), code.code) }) {
-                                    Text(code.code.chunked(3).joinToString(" "), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                                    if (code.period > 0) Text("${code.remaining}s", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        },
-                        modifier = Modifier.clickable { onOpen(e.optString("id")) }
-                    )
-                    HorizontalDivider()
+                    EntryRow(e, now, onClick = { onOpen(e.optString("id")) }, onCopyCode = { copySecret(ctx, str(R.string.codigo_2), it) })
                 }
             }
         }
+    }
+}
+
+/** Uma entrada da lista: ícone do tipo, título, resumo e, para MFA, o código atual. */
+@Composable
+private fun EntryRow(e: JSONObject, now: Long, onClick: () -> Unit, onCopyCode: (String) -> Unit) {
+    val type = e.optString("type", "login")
+    val code = if (type == "mfa") Otp.forEntry(e, now) else null
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            TypeTile(type)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(entryTitle(e), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+                    if (e.optBoolean("favorite")) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Default.Star, null, tint = Color(0xFFF5B301), modifier = Modifier.size(16.dp))
+                    }
+                }
+                val sub = when (type) {
+                    "login" -> e.optString("username").ifBlank { e.optString("url") }
+                    "note" -> e.optString("notes").replace('\n', ' ').take(60)
+                    "card" -> listOf(com.mysecrets.app.vault.Card.summary(e), com.mysecrets.app.vault.Card.expiryLabel(e)).filter { it.isNotBlank() }.joinToString(" · ")
+                    else -> typeLabel(type)
+                }
+                if (sub.isNotBlank()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (code != null) {
+                Spacer(Modifier.width(8.dp))
+                Column(
+                    Modifier.clip(MaterialTheme.shapes.small).clickable { onCopyCode(code.code) }.padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(code.code.chunked(3).joinToString(" "), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                    if (code.period > 0) CountdownLabel(code.remaining, code.period)
+                }
+            }
+        }
+    }
+}
+
+/** Contagem regressiva do código MFA: anel que esvazia + segundos (vermelho nos últimos 5). */
+@Composable
+fun CountdownLabel(remaining: Int, period: Int) {
+    val urgente = remaining <= 5
+    val cor = if (urgente) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(
+            progress = { remaining.toFloat() / period },
+            modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = cor,
+            trackColor = MaterialTheme.colorScheme.outlineVariant
+        )
+        Spacer(Modifier.width(5.dp))
+        Text("${remaining}s", style = MaterialTheme.typography.labelSmall, color = cor)
+    }
+}
+
+/** Lista vazia ou busca sem resultado. */
+@Composable
+private fun EmptyState(icon: ImageVector, title: String, text: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(34.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }

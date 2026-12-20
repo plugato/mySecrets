@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-20
+
+### Changed
+- Android: new look for the Play Store launch. The app uses the brand colors of the desktop app (indigo → violet, light and dark) instead of the wallpaper colors (Material You), with rounder shapes and bolder titles. Unlock and first-run screens show the app logo (first run also lists what the app does); the vault list shows each entry as a card with a colored icon per type, a rounded search bar and MFA codes with a countdown ring; the detail screen opens with a header (icon, title, type), a highlighted MFA code and tags as chips; the edit screen has type chips with icons and a favorite switch; settings sections have icons. Errors show in a red banner.
+- Android: new app icon, a white shield with the brand "M" cut out, over a deep night gradient (#14123A → #3B1E7A). It is an adaptive vector icon (the same shape is the monochrome layer for themed icons on Android 13+) and replaces the padlock bitmap with the rounded square baked in. The same mark is the logo inside the app (unlock, first run, top bar) and in the Play Store images.
+
+### Fixed
+- Android: in dark mode, after switching the system theme with the app open, the status bar icons stayed dark on the dark background (the activity handles `uiMode` itself and is not recreated, so edge-to-edge was not reapplied).
+
+### Added
+- Google Play listing in `android/fastlane/metadata/android` (pt-BR and en-US, fastlane `supply` layout): title, short and full description, 512 px icon, 1024×500 feature graphic and 7 phone screenshots (1080×1920, with captions). `scripts/play-store-assets.py` regenerates the images from emulator captures and draws the icon from `ic_launcher_foreground.xml`.
+
 ## [2.7.3] - 2026-12-19
 
 ### Changed

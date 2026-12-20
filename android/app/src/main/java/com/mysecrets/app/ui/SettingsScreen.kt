@@ -1,5 +1,18 @@
 package com.mysecrets.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.mysecrets.app.R
 import com.mysecrets.app.str
 import android.content.Intent
@@ -73,10 +86,16 @@ fun localIp(): String? = try {
 } catch (_: Exception) { null }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+private fun Section(title: String, icon: ImageVector, content: @Composable () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
             content()
         }
     }
@@ -126,10 +145,10 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, str(R.string.voltar)) } })
     }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (msg != null) Text(msg!!, color = MaterialTheme.colorScheme.primary)
+            if (msg != null) Hint(msg!!)
             if (busy) CircularProgressIndicator()
 
-            Section(str(R.string.preenchimento_automatico)) {
+            Section(str(R.string.preenchimento_automatico), Icons.Default.Password) {
                 Text(if (autofillOn) str(R.string.o_mysecrets_preenche_logins_nos_apps)
                 else str(R.string.ative_o_mysecrets_como_servico_de))
                 if (!autofillOn) Button(onClick = {
@@ -153,7 +172,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
 
             // Android 14+: janela de senhas do sistema (Gerenciador de credenciais)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE && credOn != true) {
-                Section(str(R.string.credenciais_title)) {
+                Section(str(R.string.credenciais_title), Icons.Default.Key) {
                     Text(str(R.string.credenciais_body))
                     Button(onClick = {
                         // Abre direto a lista de provedores (Senhas, chaves de acesso e contas)
@@ -166,7 +185,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
                 }
             }
 
-            Section(str(R.string.desbloqueio)) {
+            Section(str(R.string.desbloqueio), Icons.Default.Fingerprint) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(str(R.string.desbloquear_com_a_digital_2), Modifier.weight(1f))
                     Switch(checked = bio, onCheckedChange = { on ->
@@ -196,12 +215,12 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
                 Text(str(R.string.o_cofre_tambem_bloqueia_quando_a), style = MaterialTheme.typography.bodySmall)
             }
 
-            Section(str(R.string.sincronizacao_google_drive)) {
+            Section(str(R.string.sincronizacao_google_drive), Icons.Default.CloudSync) {
                 if (!GoogleAuth.configured()) {
                     Text(str(R.string.login_com_google_indisponivel_nesta_versao))
                 } else if (sync.connected) {
                     Text(str(R.string.conectado_conta, sync.email.ifBlank { str(R.string.conta_google) }))
-                    Text(sync.lastError?.let { "⚠️ $it" } ?: sync.lastSyncAt?.let { str(R.string.ultima_sincronizacao_utc, it.take(19).replace('T', ' ')) } ?: str(R.string.ainda_nao_sincronizado),
+                    Text(sync.lastError ?: sync.lastSyncAt?.let { str(R.string.ultima_sincronizacao_utc, it.take(19).replace('T', ' ')) } ?: str(R.string.ainda_nao_sincronizado),
                         style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !sync.syncing, onClick = { scope.launch { DriveSync.syncNow() } }) { Text(if (sync.syncing) str(R.string.sincronizando) else str(R.string.sincronizar_agora)) }
@@ -223,7 +242,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
                 Text(str(R.string.o_cofre_vai_sempre_criptografado_o), style = MaterialTheme.typography.bodySmall)
             }
 
-            Section(str(R.string.aprovar_login_no_pc)) {
+            Section(str(R.string.aprovar_login_no_pc), Icons.Default.Computer) {
                 Text(str(R.string.pareie_com_o_mysecrets_do_computador))
                 Text(str(R.string.funciona_na_mesma_rede_wi_fi), style = MaterialTheme.typography.bodySmall)
                 if (pushAvailable) {
@@ -262,7 +281,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit, onWiped: () -
                 Text(str(R.string.no_pc_configuracoes_celular_android_parear), style = MaterialTheme.typography.bodySmall)
             }
 
-            Section(str(R.string.cofre_neste_aparelho)) {
+            Section(str(R.string.cofre_neste_aparelho), Icons.Default.PhoneAndroid) {
                 Text(str(R.string.entradas_n, entradas.count { !it.has("deletedAt") }))
                 OutlinedButton(onClick = { confirmWipe = true }) { Text(str(R.string.apagar_o_cofre_deste_celular)) }
                 Text(str(R.string.versao, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)

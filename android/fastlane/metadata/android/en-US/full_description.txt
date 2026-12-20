@@ -1,0 +1,22 @@
+MySecrets keeps your passwords, MFA codes, passkeys, tokens, cards and secure notes in an encrypted vault — the same vault as MySecrets on your computer.
+
+🔐 ONLY YOU CAN OPEN IT
+• AES-256-GCM encryption done on the device, with a key derived from your master password (PBKDF2, 600,000 iterations).
+• Fingerprint unlock, auto-lock when you leave the app and clipboard clearing.
+• Screenshots blocked inside the app.
+
+🔑 EVERYTHING IN ONE PLACE
+• Logins with site, username and password, with a history of previous passwords.
+• MFA codes (TOTP and HOTP), scanned from the QR code, with a countdown.
+• API tokens, cards, secure notes and passkeys.
+• Search, favorites, filters by type and trash.
+
+⚡ FILLS IN FOR YOU
+• Android autofill service: logins in apps and the browser.
+• Credential Manager (Android 14+): passwords and passkeys in the system window.
+
+💻 TOGETHER WITH YOUR PC
+• Syncs with MySecrets on your computer through your own Google Drive. The file always travels encrypted: Google can't read it.
+• Approve your PC login on your phone with your fingerprint — even with the app closed.
+
+🌙 Automatic light and dark themes, in English and Portuguese.

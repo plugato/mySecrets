@@ -1,0 +1,22 @@
+O MySecrets guarda suas senhas, códigos MFA, passkeys, tokens, cartões e notas seguras num cofre criptografado — o mesmo cofre do MySecrets do seu computador.
+
+🔐 SÓ VOCÊ ABRE
+• Criptografia AES-256-GCM feita no próprio aparelho, com chave derivada da sua senha mestra (PBKDF2, 600 mil iterações).
+• Desbloqueio pela digital, bloqueio automático ao sair do app e limpeza da área de transferência.
+• Capturas de tela bloqueadas dentro do app.
+
+🔑 TUDO NUM LUGAR SÓ
+• Logins com site, usuário e senha, com histórico das senhas anteriores.
+• Códigos MFA (TOTP e HOTP), lidos pelo QR code, com contagem regressiva.
+• Tokens de API, cartões, notas seguras e passkeys.
+• Busca, favoritos, filtros por tipo e lixeira.
+
+⚡ PREENCHE PARA VOCÊ
+• Serviço de preenchimento automático do Android: logins nos apps e no navegador.
+• Gerenciador de credenciais (Android 14+): senhas e passkeys na janela do sistema.
+
+💻 JUNTO COM O PC
+• Sincroniza com o MySecrets do computador pelo seu próprio Google Drive. O arquivo vai sempre criptografado: o Google não consegue ler.
+• Aprove o login do PC no celular, com a digital — mesmo com o app fechado.
+
+🌙 Tema claro e escuro automáticos, em português e inglês.

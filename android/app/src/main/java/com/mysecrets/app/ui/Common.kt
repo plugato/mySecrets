@@ -11,10 +11,18 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.widget.Toast
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,17 +34,11 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +48,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,20 +66,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-
-private val Purple = Color(0xFF6D4AE0)
-
-@Composable
-fun MySecretsTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ctx = LocalContext.current
-    val scheme: ColorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme(primary = Color(0xFFCBBEFF), secondary = Color(0xFFCAC3DC))
-        else -> lightColorScheme(primary = Purple, secondary = Color(0xFF625B71))
-    }
-    MaterialTheme(colorScheme = scheme, content = content)
-}
 
 fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -206,24 +193,45 @@ fun UnlockPanel(activity: FragmentActivity, autoBiometric: Boolean = true, onUnl
 
     LaunchedEffect(Unit) { if (autoBiometric && bioUnlockEnabled() && Biometric.available(activity)) bio() }
 
-    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("🔐 MySecrets", style = MaterialTheme.typography.headlineMedium)
-        Text(str(R.string.digite_sua_senha_mestra), style = MaterialTheme.typography.bodyMedium)
+    Column(
+        Modifier.fillMaxWidth().widthIn(max = 480.dp).padding(horizontal = 28.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        BrandLogo(size = 88.dp)
+        Spacer(Modifier.height(4.dp))
+        Text("MySecrets", style = MaterialTheme.typography.headlineMedium)
+        Text(str(R.string.digite_sua_senha_mestra), style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
         PasswordField(pass, { pass = it }, str(R.string.senha_mestra), onDone = ::submit)
-        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        if (error != null) ErrorBanner(error!!)
         if (busy) {
-            CircularProgressIndicator()
+            Box(Modifier.height(112.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
-            Button(onClick = ::submit, modifier = Modifier.fillMaxWidth(), enabled = pass.isNotEmpty()) { Text(str(R.string.desbloquear)) }
+            Button(onClick = ::submit, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = pass.isNotEmpty()) {
+                Text(str(R.string.desbloquear), style = MaterialTheme.typography.titleSmall)
+            }
             if (bioUnlockEnabled()) {
-                OutlinedButton(onClick = ::bio, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = ::bio, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.Default.Fingerprint, null)
-                    Spacer(Modifier.padding(4.dp))
-                    Text(str(R.string.usar_digital))
+                    Spacer(Modifier.width(8.dp))
+                    Text(str(R.string.usar_digital), style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Faixa de erro (fundo vermelho suave com ícone). */
+@Composable
+fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.ErrorOutline, null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 

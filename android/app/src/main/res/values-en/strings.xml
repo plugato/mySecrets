@@ -48,6 +48,12 @@
     <string name="aprovar_com_digital">Approve with fingerprint</string>
     <string name="negar">Deny</string>
     <string name="senhas_mfa_e_notas_seguras_o">Passwords, MFA and secure notes — the same vault as your PC.</string>
+    <string name="setup_f_cripto">Strong on-device encryption: only you can open it, with your master password.</string>
+    <string name="setup_f_sync">Syncs with MySecrets on your PC through your Google Drive.</string>
+    <string name="setup_f_fill">Fills passwords, passkeys and MFA codes in apps and the browser.</string>
+    <string name="limpar">Clear</string>
+    <string name="lista_vazia_titulo">Your vault is empty</string>
+    <string name="lista_nada_titulo">Nothing found</string>
     <string name="nenhum_cofre_encontrado_no_google_drive">No vault found in this account\'s Google Drive. Create a new one — it will be uploaded to Drive.</string>
     <string name="entrar_com_google_e_baixar_meu">Sign in with Google and download my vault</string>
     <string name="use_a_mesma_conta_do_google">Use the same Google account as in Settings &gt; Sync on the PC.</string>
@@ -122,7 +128,6 @@
     <string name="mostrar">Show</string>
     <string name="copiar">Copy</string>
     <string name="segredo_mfa_invalido">Invalid MFA secret</string>
-    <string name="expira_em_s">Expires in %1$ss</string>
     <string name="proximo_codigo">Next code</string>
     <string name="codigo_2">Code</string>
     <string name="arquivo_salvo">File saved</string>
@@ -138,7 +143,6 @@
     <string name="expira_em">Expires on</string>
     <string name="anexo">Attachment</string>
     <string name="salvar_arquivo">Save file</string>
-    <string name="tags">"Tags: "</string>
     <string name="senha_s_anterior_es_no_historico">%1$s previous password(s) in history</string>
     <string name="excluir_definitivamente_2">Delete permanently?</string>
     <string name="mover_para_a_lixeira_2">Move to trash?</string>

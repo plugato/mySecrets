@@ -48,6 +48,12 @@
     <string name="aprovar_com_digital">Aprovar com digital</string>
     <string name="negar">Negar</string>
     <string name="senhas_mfa_e_notas_seguras_o">Senhas, MFA e notas seguras — o mesmo cofre do seu PC.</string>
+    <string name="setup_f_cripto">Criptografia forte no aparelho: só você abre, com a senha mestra.</string>
+    <string name="setup_f_sync">Sincroniza com o MySecrets do PC pelo seu Google Drive.</string>
+    <string name="setup_f_fill">Preenche senhas, passkeys e códigos MFA nos apps e no navegador.</string>
+    <string name="limpar">Limpar</string>
+    <string name="lista_vazia_titulo">Seu cofre está vazio</string>
+    <string name="lista_nada_titulo">Nada encontrado</string>
     <string name="nenhum_cofre_encontrado_no_google_drive">Nenhum cofre encontrado no Google Drive desta conta. Crie um novo — ele será enviado ao Drive.</string>
     <string name="entrar_com_google_e_baixar_meu">Entrar com Google e baixar meu cofre</string>
     <string name="use_a_mesma_conta_do_google">Use a mesma conta do Google que está em Configurações &gt; Sincronização no PC.</string>
@@ -122,7 +128,6 @@
     <string name="mostrar">Mostrar</string>
     <string name="copiar">Copiar</string>
     <string name="segredo_mfa_invalido">Segredo MFA inválido</string>
-    <string name="expira_em_s">Expira em %1$ss</string>
     <string name="proximo_codigo">Próximo código</string>
     <string name="codigo_2">Código</string>
     <string name="arquivo_salvo">Arquivo salvo</string>
@@ -138,7 +143,6 @@
     <string name="expira_em">Expira em</string>
     <string name="anexo">Anexo</string>
     <string name="salvar_arquivo">Salvar arquivo</string>
-    <string name="tags">"Tags: "</string>
     <string name="senha_s_anterior_es_no_historico">%1$s senha(s) anterior(es) no histórico</string>
     <string name="excluir_definitivamente_2">Excluir definitivamente?</string>
     <string name="mover_para_a_lixeira_2">Mover para a lixeira?</string>

@@ -1,0 +1,1 @@
+Passwords, MFA, passkeys and notes in an encrypted vault, synced with your PC.

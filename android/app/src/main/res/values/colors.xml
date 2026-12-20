@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#FFF7F5FC</color>
-    <color name="ic_bg">#FF6D4AE0</color>
+    <color name="bg">#FFF7F7FC</color>
 </resources>

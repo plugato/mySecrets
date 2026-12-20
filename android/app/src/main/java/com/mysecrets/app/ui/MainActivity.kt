@@ -8,6 +8,22 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,6 +93,7 @@ class MainActivity : FragmentActivity() {
         if (!com.mysecrets.app.BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
             MySecretsTheme {
+                SyncSystemBars(this)
                 Surface(Modifier.fillMaxSize()) { App(this) }
             }
         }
@@ -104,17 +121,20 @@ fun App(activity: FragmentActivity) {
 
     LaunchedEffect(unlocked) { if (!unlocked) screen = Screen.List }
 
-    Box(activity) {
+    WithOverlays(activity) {
         when {
             !unlocked && !hasVault -> SetupScreen(activity) { hasVault = Vault.exists() }
-            !unlocked -> Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), verticalArrangement = Arrangement.Center) {
+            !unlocked -> Column(
+                Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 UnlockPanel(activity) {
                     offerBio = !bioUnlockEnabled() && !Settings.bioOfferDeclined && Biometric.available(activity)
                     DriveSync.schedule(300)
                 }
                 if (DriveSync.connected.not() && GoogleAuth.configured()) {
-                    Text(str(R.string.dica_em_configuracoes_voce_pode_entrar),
-                        style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+                    Hint(str(R.string.dica_em_configuracoes_voce_pode_entrar), Modifier.widthIn(max = 480.dp).padding(horizontal = 28.dp))
                 }
             }
             else -> {
@@ -152,7 +172,7 @@ fun App(activity: FragmentActivity) {
 
 /** Conteúdo + diálogo de aprovação do PC por cima de qualquer tela. */
 @Composable
-private fun Box(activity: FragmentActivity, content: @Composable () -> Unit) {
+private fun WithOverlays(activity: FragmentActivity, content: @Composable () -> Unit) {
     content()
     PairFlowHost(activity)
     ApprovalDialog(activity)
@@ -217,19 +237,27 @@ fun SetupScreen(activity: FragmentActivity, onReady: () -> Unit) {
     var p2 by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("🔐 MySecrets", style = MaterialTheme.typography.headlineLarge)
-        Text(str(R.string.senhas_mfa_e_notas_seguras_o), textAlign = TextAlign.Center)
-        if (msg != null) Text(msg!!, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+        BrandLogo(size = 96.dp)
+        Spacer(Modifier.height(4.dp))
+        Text("MySecrets", style = MaterialTheme.typography.headlineLarge)
+        Text(str(R.string.senhas_mfa_e_notas_seguras_o), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (msg != null) Hint(msg!!)
         if (busy) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(Modifier.padding(24.dp))
             return@Column
         }
         if (GoogleAuth.configured() && !creating) {
-            Button(modifier = Modifier.fillMaxWidth(), onClick = {
+            Spacer(Modifier.height(4.dp))
+            Feature(Icons.Default.Shield, str(R.string.setup_f_cripto))
+            Feature(Icons.Default.CloudSync, str(R.string.setup_f_sync))
+            Feature(Icons.Default.Password, str(R.string.setup_f_fill))
+            Spacer(Modifier.height(8.dp))
+            Button(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
                 scope.launch {
                     busy = true
                     msg = null
@@ -249,31 +277,57 @@ fun SetupScreen(activity: FragmentActivity, onReady: () -> Unit) {
                         busy = false
                     }
                 }
-            }) { Text(str(R.string.entrar_com_google_e_baixar_meu)) }
+            }) { Text(str(R.string.entrar_com_google_e_baixar_meu), textAlign = TextAlign.Center) }
             Text(str(R.string.use_a_mesma_conta_do_google),
-                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { creating = true }) { Text(str(R.string.criar_um_cofre_novo)) }
+                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(modifier = Modifier.fillMaxWidth().height(52.dp), onClick = { creating = true }) { Text(str(R.string.criar_um_cofre_novo)) }
         } else {
-            Text(str(R.string.crie_uma_senha_mestra), style = MaterialTheme.typography.titleMedium)
-            PasswordField(p1, { p1 = it }, str(R.string.senha_mestra))
-            PasswordField(p2, { p2 = it }, str(R.string.confirme_a_senha_mestra))
-            Text(if (DriveSync.connected) str(R.string.use_a_mesma_senha_mestra_do) else str(R.string.minimo_de_8_caracteres),
-                style = MaterialTheme.typography.bodySmall)
-            Button(modifier = Modifier.fillMaxWidth(), enabled = p1.length >= 8 && p1 == p2, onClick = {
-                scope.launch {
-                    busy = true
-                    try {
-                        Vault.create(p1)
-                        p1 = ""; p2 = ""
-                        onReady()
-                    } catch (e: Exception) {
-                        msg = e.message
-                    } finally {
-                        busy = false
-                    }
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(str(R.string.crie_uma_senha_mestra), style = MaterialTheme.typography.titleMedium)
+                    PasswordField(p1, { p1 = it }, str(R.string.senha_mestra))
+                    PasswordField(p2, { p2 = it }, str(R.string.confirme_a_senha_mestra))
+                    Text(if (DriveSync.connected) str(R.string.use_a_mesma_senha_mestra_do) else str(R.string.minimo_de_8_caracteres),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(modifier = Modifier.fillMaxWidth().height(52.dp), enabled = p1.length >= 8 && p1 == p2, onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                Vault.create(p1)
+                                p1 = ""; p2 = ""
+                                onReady()
+                            } catch (e: Exception) {
+                                msg = e.message
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }) { Text(str(R.string.criar_cofre)) }
                 }
-            }) { Text(str(R.string.criar_cofre)) }
+            }
             if (GoogleAuth.configured()) TextButton(onClick = { creating = false }) { Text(str(R.string.voltar)) }
         }
+    }
+}
+
+/** Uma vantagem do app na tela de primeiro uso. */
+@Composable
+private fun Feature(icon: ImageVector, text: String) {
+    Row(Modifier.fillMaxWidth().widthIn(max = 480.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Aviso discreto com ícone de informação. */
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

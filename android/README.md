@@ -46,7 +46,7 @@ sequenceDiagram
 <tr>
 <td align="center" width="20%"><img src="../docs/screenshots/android-desbloqueio.png" alt="Desbloqueio"><br><sub>Desbloqueio</sub></td>
 <td align="center" width="20%"><img src="../docs/screenshots/android-cofre.png" alt="Cofre"><br><sub>Cofre com códigos MFA ao vivo</sub></td>
-<td align="center" width="20%"><img src="../docs/screenshots/android-detalhe.png" alt="Login com 2FA"><br><sub>Login com 2FA e anexo</sub></td>
+<td align="center" width="20%"><img src="../docs/screenshots/android-detalhe.png" alt="Login com 2FA"><br><sub>Login com 2FA</sub></td>
 <td align="center" width="20%"><img src="../docs/screenshots/android-mfa.png" alt="Filtro MFA"><br><sub>Filtro MFA</sub></td>
 <td align="center" width="20%"><img src="../docs/screenshots/android-configuracoes.png" alt="Configurações"><br><sub>Autofill, digital e sync</sub></td>
 </tr>

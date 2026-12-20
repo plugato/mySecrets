@@ -17,12 +17,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -150,10 +157,11 @@ fun EditScreen(activity: FragmentActivity, id: String?, onDone: (String?) -> Uni
         Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("login", "mfa", "token", "note", "card").forEach { t ->
-                    FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeLabel(t)) })
+                    FilterChip(selected = type == t, onClick = { type = t }, label = { Text(typeLabel(t)) },
+                        leadingIcon = { Icon(typeIcon(t), null, Modifier.size(FilterChipDefaults.IconSize)) })
                 }
             }
-            if (error != null) Text(error!!, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+            if (error != null) ErrorBanner(error!!)
             OutlinedTextField(title, { title = it }, label = { Text(str(R.string.titulo)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (type == "login" || type == "token") {
                 OutlinedTextField(url, { url = it }, label = { Text(str(R.string.site_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -225,14 +233,16 @@ fun EditScreen(activity: FragmentActivity, id: String?, onDone: (String?) -> Uni
             }
             OutlinedTextField(notes, { notes = it }, label = { Text(str(R.string.notas)) }, minLines = if (type == "note") 6 else 2, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(tags, { tags = it }, label = { Text(str(R.string.tags_separadas_por_virgula)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(favorite, { favorite = it })
-                Text(str(R.string.favorito))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 4.dp)) {
+                Icon(Icons.Default.Star, null, tint = if (favorite) Color(0xFFF5B301) else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text(str(R.string.favorito), Modifier.weight(1f))
+                Switch(favorite, { favorite = it })
             }
             if (original?.optJSONArray("attachments")?.length() ?: 0 > 0 || original?.optJSONArray("customFields")?.length() ?: 0 > 0) {
                 Text(str(R.string.anexos_e_campos_extras_sao_mantidos), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
-            OutlinedButton(onClick = ::save, modifier = Modifier.fillMaxWidth()) { Text(str(R.string.salvar)) }
+            Button(onClick = ::save, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(str(R.string.salvar)) }
         }
     }
 }
