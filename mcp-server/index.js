@@ -33,6 +33,8 @@ const launcher = require('./launch-app');
 // Maior que o limite do servidor do app (260 s), que por sua vez é maior que o
 // prazo de confirmação (240 s) + gravação (10 s): a resposta verdadeira chega antes.
 const FORWARD_TIMEOUT = 275000;
+// request_unlock: maior que os 320 s do servidor do app (300 s no app)
+const UNLOCK_FORWARD_TIMEOUT = 335000;
 const activeForwards = new Set();
 // App fechado: quanto esperar o servidor local subir depois de abrir o app
 const APP_START_TIMEOUT = parseInt(process.env.MYSECRETS_APP_START_TIMEOUT || '30000', 10);
@@ -75,7 +77,7 @@ function forwardToApp(name, args, { read = false } = {}) {
       port,
       path: '/mcp',
       method: 'POST',
-      timeout: FORWARD_TIMEOUT,
+      timeout: name === 'request_unlock' ? UNLOCK_FORWARD_TIMEOUT : FORWARD_TIMEOUT,
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(body),

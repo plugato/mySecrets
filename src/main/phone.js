@@ -28,6 +28,8 @@ function register(d) {
 
 const phoneLinkPath = () => path.join(deps.userDataPath, 'phone-link.json');
 const phone = { pending: null, abort: null };
+// Login pelo celular pela internet: quanto tempo o pedido espera a aprovação
+const PHONE_LOGIN_WINDOW = 4 * 60 * 1000;
 
 // ===== Registro das etapas (diagnóstico) =====
 //
@@ -265,7 +267,7 @@ ipcMain.handle('phone-unlock', async () => {
           kind: 'unlock',
           summary: {},
           client: 'login',
-          deadline: Date.now() + 2 * 60 * 1000,
+          deadline: Date.now() + PHONE_LOGIN_WINDOW,
           signal: controller.signal,
           onPosted: (info) => {
             const codes = info.codes || [{ phoneName: '', code: info.code }];

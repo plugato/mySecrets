@@ -277,7 +277,7 @@ const TOOLS = [
       'Use quando vault_status indicar cofre bloqueado e você for fazer várias leituras ou ' +
       'gravações: o app abre a janela e manda o pedido de login ao celular; aprovado com a ' +
       'digital, o cofre fica aberto no PC e as próximas chamadas não pedem aprovação uma a uma. ' +
-      'Espera a resposta (até 4 minutos); não repita enquanto espera. Se o cofre já estiver ' +
+      'Espera a resposta (até 5 minutos); não repita enquanto espera. Se o cofre já estiver ' +
       'aberto, volta na hora.',
     inputSchema: {
       type: 'object',

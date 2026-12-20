@@ -106,6 +106,8 @@ const PAIR_TIMEOUT = 60000; // o usuário pode precisar responder a pergunta no 
 const AGENT_WRITE_TIMEOUT = parseInt(process.env.MYSECRETS_AGENT_WRITE_TIMEOUT || '260000', 10); // env: só para testes
 // Leitura com o cofre bloqueado (ou aprovação "sempre"): mesmos prazos da gravação
 const AGENT_READ_TIMEOUT = AGENT_WRITE_TIMEOUT;
+// Login pelo celular: o app espera até 300 s (busca na rede + 4 min de aprovação)
+const AGENT_UNLOCK_TIMEOUT = parseInt(process.env.MYSECRETS_AGENT_UNLOCK_TIMEOUT || '320000', 10); // env: só para testes
 const RESULT_TYPES = new Set(['save_login_result', 'pair_result', 'agent_write_result', 'agent_read_result', 'agent_unlock_result', 'passkey_create_result', 'save_card_result']);
 const pendingAsks = new Map();
 
@@ -190,9 +192,9 @@ function submitAgentRead(pedido, res) {
     'O app não respondeu a tempo; o pedido de leitura foi cancelado.');
 }
 
-// Login pelo celular pedido por um agente: mesmos prazos da gravação
+// Login pelo celular pedido por um agente
 function submitAgentUnlock(pedido, res) {
-  return submitToApp('agent_unlock', pedido, res, AGENT_WRITE_TIMEOUT,
+  return submitToApp('agent_unlock', pedido, res, AGENT_UNLOCK_TIMEOUT,
     'O app não respondeu a tempo; o pedido de login foi cancelado.');
 }
 

@@ -45,6 +45,10 @@ const send = (channel, payload) => {
 
 // Prazos iguais aos da gravação: 240 s de espera < 260 s do servidor local < 275 s do stdio
 const APPROVAL_WINDOW = 240000;
+// Login pedido por agente: busca na rede local (uns 17 s por celular) + 4 min
+// de aprovação pela internet (PHONE_LOGIN_WINDOW, em phone.js). 300 s < 320 s
+// do servidor local < 335 s do stdio
+const UNLOCK_WINDOW = 300000;
 
 // ===== Configurações =====
 
@@ -559,7 +563,7 @@ function handleUnlock(reqId, payload) {
   const job = {
     client: linha(payload && payload.client, 60) || 'agente',
     reason: linha(payload && payload.reason, 200),
-    deadline: Date.now() + APPROVAL_WINDOW,
+    deadline: Date.now() + UNLOCK_WINDOW,
     signal: ctl.signal
   };
   return processUnlock(job)

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.3] - 2026-12-19
+
+### Changed
+- Sign-in by phone over the internet waits 4 minutes for the approval (was 2), so a slow or briefly offline network still has time to deliver the answer. `request_unlock` waits up to 5 minutes in total (local network search + 4 minutes); the local server (320 s) and stdio (335 s) limits grew to match.
+
 ## [2.7.2] - 2026-12-19
 
 ### Added
