@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Phone approval: a request sent while the network is not up yet (e.g. right after the app opens) no longer fails at once with "no connection to the phone approval service"; it retries for up to 15 s.
+- Installed app: the stdio server from `app.asar.unpacked/mcp-server/index.js` (the path in the MCP README) failed with "Cannot find module '../src/lib/agent-access'"; `src/lib/agent-access.js` and `src/lib/passkey.js` are now unpacked too.
 
 ## [2.7.0] - 2026-12-19
 

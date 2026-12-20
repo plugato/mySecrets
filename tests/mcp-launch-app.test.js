@@ -142,3 +142,18 @@ test('stdio com a abertura desligada: erro dizendo para abrir o app', async (t) 
   assert.match(r.body.error, /não está aberto/);
   assert.ok(!fs.existsSync(path.join(dir, 'app.pid')), 'não abriu o app');
 });
+
+// ===== Pacote instalado =====
+
+test('asarUnpack leva tudo de src/lib que o mcp-server usa (stdio por app.asar.unpacked)', () => {
+  const raiz = path.join(__dirname, '..');
+  const unpack = require(path.join(raiz, 'package.json')).build.asarUnpack;
+  const dir = path.join(raiz, 'mcp-server');
+  const usados = new Set();
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/require\('\.\.\/(src\/lib\/[\w-]+)'\)/g)) usados.add(m[1] + '.js');
+  }
+  assert.ok(usados.size > 0);
+  for (const u of usados) assert.ok(unpack.includes(u), `${u} falta em build.asarUnpack`);
+});

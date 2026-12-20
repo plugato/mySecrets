@@ -62,6 +62,8 @@
     "asarUnpack": [
       "mcp-server/**/*",
       "src/lib/vault-crypto.js",
+      "src/lib/agent-access.js",
+      "src/lib/passkey.js",
       "src/lib/session-crypto.js",
       "src/lib/otp.js",
       "node_modules/otplib/**/*",
