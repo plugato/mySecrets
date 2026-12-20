@@ -66,6 +66,45 @@ async function unpair() {
   await chrome.storage.local.set({ [UNPAIRED_KEY]: true });
 }
 
+// ===== Abrir o app fechado =====
+//
+// O app registra o link mysecrets://open no sistema. Abrir esse link numa aba
+// faz o navegador chamar o app (na primeira vez ele pergunta ao usuário). O link
+// não carrega dados: só abre ou traz a janela. Depois esperamos o servidor local
+// responder; qualquer resposta HTTP significa que o app subiu.
+
+const APP_LINK = 'mysecrets://open';
+
+async function appUp() {
+  const conn = await getConn();
+  try {
+    await fetch(conn ? conn.url : DEFAULT_URL, { method: 'GET' });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function openApp() {
+  if (await appUp()) return { success: true };
+  let tab = null;
+  try {
+    tab = await chrome.tabs.create({ url: APP_LINK, active: true });
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+  // A aba fica aberta enquanto o navegador pode estar perguntando ao usuário
+  let up = false;
+  for (let i = 0; i < 40 && !up; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    up = await appUp();
+  }
+  if (tab && tab.id != null) chrome.tabs.remove(tab.id).catch(() => {});
+  return up
+    ? { success: true }
+    : { success: false, error: msg('errOpenApp', 'Não foi possível abrir o app. Abra o MySecrets manualmente.') };
+}
+
 // ===== Chamada ao cofre =====
 
 async function postJsonRpc(method, params) {
@@ -80,7 +119,7 @@ async function postJsonRpc(method, params) {
       body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params })
     });
   } catch (e) {
-    throw new Error(msg('errAppClosed', 'App MySecrets fechado ou servidor local parado'), { cause: e });
+    throw Object.assign(new Error(msg('errAppClosed', 'App MySecrets fechado ou servidor local parado'), { cause: e }), { appClosed: true });
   }
 
   if (res.status === 401) {
@@ -138,7 +177,7 @@ async function status() {
     const s = await rpc('vault_status');
     return { paired: true, unlocked: !!s.accessible, message: s.message };
   } catch (err) {
-    return { paired: true, unlocked: false, error: err.message, badToken: !!err.badToken };
+    return { paired: true, unlocked: false, error: err.message, badToken: !!err.badToken, appClosed: !!err.appClosed };
   }
 }
 
@@ -511,16 +550,18 @@ async function cardSaveDecided(m, sender) {
 const handlers = {
   check_status: async () => {
     const pairError = await ensurePaired();
-    return { ...(await status()), pairError };
+    const st = await status();
+    return { ...st, pairError, appClosed: st.appClosed || (!!pairError && !(await appUp())) };
   },
   connect: async () => {
     await chrome.storage.local.remove(UNPAIRED_KEY);
     try {
       return await autoPair();
     } catch (err) {
-      return { ...(await status()), pairError: err.message };
+      return { ...(await status()), pairError: err.message, appClosed: !(await appUp()) };
     }
   },
+  open_app: () => openApp(),
   pair: (msg) => pair(msg.code),
   unpair: () => unpair().then(() => ({ success: true })),
   find_entries_for_url: async (msg) => ({ entries: await entriesForUrl(msg.url) }),

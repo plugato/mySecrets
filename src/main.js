@@ -1132,6 +1132,9 @@ if (!gotSingleInstanceLock) {
 
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
+  // mysecrets://open: a extensao do navegador usa para abrir o app fechado.
+  // O link nao carrega dados nem comandos; so abre (ou traz) a janela.
+  if (app.isPackaged) app.setAsDefaultProtocolClient('mysecrets');
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
@@ -1142,6 +1145,12 @@ app.whenReady().then(() => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+});
+
+// macOS entrega o link por este evento (a janela e as outras plataformas usam second-instance)
+app.on('open-url', (e) => {
+  e.preventDefault();
+  if (app.isReady()) showAndFocusWindow();
 });
 
 app.on('window-all-closed', () => {

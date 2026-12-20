@@ -10,7 +10,7 @@
     <!-- Tela de Pareamento -->
     <div id="pair-screen" class="screen" style="display: none;">
         <div class="header">
-            <div class="logo">🔐</div>
+            <img class="logo" src="icons/logo.svg" alt="">
             <h1>MySecrets</h1>
             <p class="subtitle" data-i18n="popupSubtitle">Extensão de Autofill</p>
         </div>
@@ -21,6 +21,9 @@
         </div>
 
         <div class="unlock-form">
+            <button id="open-app-button-pair" class="btn btn-primary" style="display: none;" data-i18n="openApp">
+                Abrir o app
+            </button>
             <button id="connect-button" class="btn btn-primary" data-i18n="connectApp">
                 Conectar ao app
             </button>
@@ -47,14 +50,14 @@
     <div id="list-screen" class="screen" style="display: none;">
         <div class="header">
             <div class="header-content">
-                <div class="logo-small">🔓</div>
+                <img class="logo-small" src="icons/logo.svg" alt="">
                 <div>
                     <h2>MySecrets</h2>
                     <small id="entries-count" data-i18n="zeroEntries">0 entradas</small>
                 </div>
             </div>
             <button id="refresh-button" class="btn-icon" title="Atualizar" data-i18n-title="refresh">
-                🔄
+                <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
             </button>
         </div>
 
@@ -69,7 +72,7 @@
         </div>
 
         <div class="current-site" id="current-site">
-            <div class="site-icon">🌐</div>
+            <svg class="ic site-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
             <div class="site-info">
                 <div class="site-url" id="site-url" data-i18n="loading">Carregando...</div>
                 <div class="site-matches" id="site-matches" data-i18n="zeroEntriesFound">0 entradas encontradas</div>
@@ -81,7 +84,7 @@
         </div>
 
         <div class="empty-state" id="empty-state" style="display: none;">
-            <div class="empty-icon">📭</div>
+            <div class="empty-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
             <p data-i18n="noEntriesForSite">Nenhuma entrada para este site</p>
             <small data-i18n="addLoginHint">Cadastre um login com a URL do site no app</small>
         </div>
@@ -99,7 +102,7 @@
     <!-- Tela de Erro -->
     <div id="error-screen" class="screen" style="display: none;">
         <div class="header">
-            <div class="logo">⚠️</div>
+            <div class="logo logo-warn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg></div>
             <h1 data-i18n="noConnection">Sem conexão</h1>
         </div>
 
@@ -109,6 +112,9 @@
         </div>
 
         <div class="actions">
+            <button id="open-app-button" class="btn btn-primary" style="display: none;" data-i18n="openApp">
+                Abrir o app
+            </button>
             <button id="retry-button" class="btn btn-primary" data-i18n="retry">
                 Tentar Novamente
             </button>

@@ -95,6 +95,9 @@
   "errNotPaired": {
     "message": "Extensão não pareada com o app"
   },
+  "errOpenApp": {
+    "message": "Não foi possível abrir o app. Abra o MySecrets manualmente."
+  },
   "errOtherSite": {
     "message": "Esta entrada não é deste site."
   },
@@ -202,6 +205,15 @@
   },
   "openAndUnlock": {
     "message": "Abra o MySecrets, desbloqueie o cofre e tente de novo"
+  },
+  "openApp": {
+    "message": "Abrir o app"
+  },
+  "openingApp": {
+    "message": "Abrindo o app…"
+  },
+  "openingAppHint": {
+    "message": "Se o navegador perguntar, permita abrir o MySecrets"
   },
   "pairCodePlaceholder": {
     "message": "Cole o código (app: MCP → código de pareamento)"

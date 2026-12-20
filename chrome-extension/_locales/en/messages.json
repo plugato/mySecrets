@@ -277,5 +277,17 @@
   },
   "cardSaveFailed": {
     "message": "Couldn't save the card"
+  },
+  "openApp": {
+    "message": "Open the app"
+  },
+  "openingApp": {
+    "message": "Opening the app…"
+  },
+  "openingAppHint": {
+    "message": "If the browser asks, allow it to open MySecrets"
+  },
+  "errOpenApp": {
+    "message": "Could not open the app. Open MySecrets manually."
   }
 }

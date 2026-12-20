@@ -73,6 +73,14 @@
       "node_modules/tldts/**/*",
       "node_modules/tldts-core/**/*"
     ],
+    "protocols": [
+      {
+        "name": "MySecrets",
+        "schemes": [
+          "mysecrets"
+        ]
+      }
+    ],
     "electronFuses": {
       "runAsNode": true,
       "enableNodeOptionsEnvironmentVariable": false,

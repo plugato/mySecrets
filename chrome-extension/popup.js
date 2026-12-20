@@ -37,6 +37,14 @@ function ask(message) {
 
 // ===== Renderização =====
 
+const TILE_COLORS = ['#4f46e5', '#7c3aed', '#0e7490', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#6d28d9'];
+
+function tileColor(text) {
+  let h = 0;
+  for (const c of String(text || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return TILE_COLORS[h % TILE_COLORS.length];
+}
+
 function renderEntries(list) {
   const container = el('entries-list');
   container.innerHTML = '';
@@ -47,9 +55,11 @@ function renderEntries(list) {
     const item = document.createElement('div');
     item.className = 'entry-item';
 
+    // Placa com a inicial do título, numa cor fixa por título; ponto verde = tem código MFA
     const icon = document.createElement('div');
-    icon.className = 'entry-icon';
-    icon.textContent = entry.hasOtp ? '🔐' : '🔑';
+    icon.className = entry.hasOtp ? 'entry-icon has-otp' : 'entry-icon';
+    icon.textContent = (String(entry.title || '?').trim()[0] || '?').toUpperCase();
+    icon.style.setProperty('--tile', tileColor(entry.title));
 
     const info = document.createElement('div');
     info.className = 'entry-info';
@@ -83,11 +93,20 @@ function updateSiteInfo(count) {
 
 function setPairMessage(title, hint, isError = false) {
   el('pair-title').textContent = title;
-  el('pair-title').style.color = isError ? '#f44336' : '';
+  el('pair-title').style.color = isError ? 'var(--danger)' : '';
   el('pair-hint').textContent = hint;
 }
 
-function showErrorScreen(message) {
+// Botão "Abrir o app": só aparece quando o app parece fechado
+function setOpenAppVisible(visible) {
+  for (const id of ['open-app-button', 'open-app-button-pair']) {
+    const b = el(id);
+    if (b) { b.style.display = visible ? '' : 'none'; b.disabled = false; }
+  }
+}
+
+function showErrorScreen(message, appClosed) {
+  setOpenAppVisible(!!appClosed);
   el('error-text').textContent = message || msg('cannotReachApp', 'Não foi possível falar com o MySecrets');
   showScreen('error');
 }
@@ -135,6 +154,7 @@ async function updateNeverSave() {
 }
 
 function showStatus(status) {
+  setOpenAppVisible(false);
   if (!status || !status.paired || status.badToken) {
     if (status && status.pairError) {
       setPairMessage(status.pairError, msg('openAndUnlock', 'Abra o MySecrets, desbloqueie o cofre e tente de novo'), true);
@@ -142,11 +162,12 @@ function showStatus(status) {
       setPairMessage(msg('disconnected', 'Extensão desconectada'), msg('clickConnect', 'Clique em Conectar e permita no app MySecrets'));
     }
     el('connect-button').disabled = false;
+    setOpenAppVisible(!!(status && status.appClosed));
     showScreen('pair');
     return false;
   }
   if (!status.unlocked) {
-    showErrorScreen(status.error || status.message);
+    showErrorScreen(status.error || status.message, status.appClosed);
     return false;
   }
   return true;
@@ -194,6 +215,21 @@ el('search-input').addEventListener('input', (e) => {
       .some((f) => f.toLowerCase().includes(q))
   ));
 });
+
+async function openAppClicked(btn) {
+  btn.disabled = true;
+  setPairMessage(msg('openingApp', 'Abrindo o app…'), msg('openingAppHint', 'Se o navegador perguntar, permita abrir o MySecrets'));
+  showScreen('pair');
+  const res = await ask({ type: 'open_app' });
+  if (res && res.success) {
+    await initialize();
+  } else {
+    showStatus({ paired: false, pairError: (res && res.error) || msg('errOpenApp', 'Não foi possível abrir o app. Abra o MySecrets manualmente.'), appClosed: true });
+  }
+}
+for (const id of ['open-app-button', 'open-app-button-pair']) {
+  el(id).addEventListener('click', (e) => openAppClicked(e.currentTarget));
+}
 
 el('refresh-button').addEventListener('click', () => initialize());
 el('retry-button').addEventListener('click', () => initialize());
