@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-19
+
+### Added
+- MCP stdio: when a request needs the app (`request_unlock`, a write, or a read with the vault locked) and the app is closed, the stdio server opens it and waits for the local server (up to 30 s); with a phone paired it starts on the sign-in screen and the request goes to the phone. The app stays open after the agent exits. Binary: `MYSECRETS_APP_PATH`, the app's own binary when stdio runs through it (`ELECTRON_RUN_AS_NODE`), or the default install path. `MYSECRETS_NO_AUTOLAUNCH=1` turns it off.
+
+### Fixed
+- Phone approval: a request sent while the network is not up yet (e.g. right after the app opens) no longer fails at once with "no connection to the phone approval service"; it retries for up to 15 s.
+
 ## [2.7.0] - 2026-12-19
 
 ### Added

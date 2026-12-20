@@ -194,11 +194,40 @@ test('negado no celular; prazo esgotado; cancelado pelo PC', async () => {
   assert.strictEqual(net.pushes.length - antes, 2);
 });
 
-test('sem internet: erro offline na hora', async () => {
+test('sem internet: erro offline quando acaba o tempo de insistir', async () => {
+  const { pairing } = link.createPairing('s');
+  let tentativas = 0;
+  const fetch = async () => { tentativas++; throw new Error('ENOTFOUND'); };
+  await assert.rejects(relay.requestApproval([{ pairing }], { ...BASE, fetch, kind: 'write', deadline: Date.now() + 30000, postRetryMs: 0 }),
+    (e) => e.code === 'offline');
+  assert.strictEqual(tentativas, 1, 'sem tempo para insistir: uma tentativa só');
+});
+
+test('rede caiu por um instante (app acabou de abrir): tenta de novo e entrega o pedido', async () => {
+  const net = await fakeNet();
+  const { pairing, qr } = link.createPairing('senha');
+  let falhas = 0;
+  const fetch = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'POST' && !url.endsWith('/push') && falhas < 1) {
+      falhas++;
+      throw new Error('ERR_ADDRESS_UNREACHABLE');
+    }
+    return net.fetch(url, init);
+  };
+  const pedidoP = relay.requestApproval([{ pairing }], { ...BASE, fetch, kind: 'unlock', deadline: Date.now() + 30000, postRetryMs: 5000 });
+  await phoneAnswers({ ...net, fetch }, qr, (r, p) => ({ decision: 'approve', kd: p.unlockKey }));
+  const aprov = await pedidoP;
+  assert.strictEqual(aprov.decision, 'approve');
+  assert.strictEqual(falhas, 1);
+});
+
+test('cancelado enquanto insiste em entregar: erro "cancelled", não "offline"', async () => {
   const { pairing } = link.createPairing('s');
   const fetch = async () => { throw new Error('ENOTFOUND'); };
-  await assert.rejects(relay.requestApproval([{ pairing }], { ...BASE, fetch, kind: 'write', deadline: Date.now() + 30000 }),
-    (e) => e.code === 'offline');
+  const ctl = new AbortController();
+  const p = relay.requestApproval([{ pairing }], { ...BASE, fetch, kind: 'unlock', deadline: Date.now() + 30000, signal: ctl.signal });
+  setTimeout(() => ctl.abort(), 50);
+  await assert.rejects(p, (e) => e.code === 'cancelled');
 });
 
 test('fim antecipado da liberação: o celular manda "end" para a escuta', async () => {

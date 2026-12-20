@@ -313,7 +313,7 @@ function fakeApp(decisions) {
 
 function stdioClient(t) {
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'mcp-server', 'index.js')], {
-    env: { ...process.env, MYSECRETS_DATA_DIR: DATA_DIR },
+    env: { ...process.env, MYSECRETS_DATA_DIR: DATA_DIR, MYSECRETS_NO_AUTOLAUNCH: '1' },
     stdio: ['pipe', 'pipe', 'pipe']
   });
   t.after(() => child.kill());

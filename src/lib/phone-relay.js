@@ -222,6 +222,9 @@ async function sendRelayPush(pairing, token, opts = {}) {
   }
 }
 
+// Quanto tempo insistir em entregar o pedido ao serviço quando a rede falha
+const POST_RETRY_MS = 15000;
+
 const sleep = (ms, signal) => new Promise((resolve) => {
   const t = setTimeout(resolve, ms);
   if (signal) signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
@@ -280,27 +283,47 @@ async function requestApproval(phones, opts) {
   const postados = [];
   let respondeu = null; // pairId do celular que respondeu
   try {
-    await Promise.all(phones.map(async (ph) => {
-      const ch = channelId(ph.pairing.secret);
-      const req = sealRequest(ph.pairing, {
-        kind: opts.kind,
-        summary: opts.summary,
-        client: opts.client,
-        expiresAt: deadline,
-        windowMinutes: opts.windowMinutes,
-        allowWindow: opts.allowWindow,
-        pending: opts.pending
-      }, now());
-      let r;
-      try {
-        r = await api.post(ch, { reqId: req.reqId, box: req.box, exp: deadline });
-      } catch (_) {
-        return;
-      }
-      if (r.status !== 204 && r.status !== 200) return;
-      postados.push({ ph, ch, req });
-      sendRelayPush(ph.pairing, ph.pushToken, { fetch: opts.fetch, pushUrl: opts.pushUrl, onGone: ph.onPushGone });
-    }));
+    // Sem rede ou o serviço fora (ex.: logo depois de o app abrir, antes de a
+    // rede subir): tenta de novo por alguns segundos antes de dizer "offline"
+    const retryUntil = Math.min(deadline, now() + (opts.postRetryMs != null ? opts.postRetryMs : POST_RETRY_MS));
+    let faltam = phones.slice();
+    for (let tentativa = 0; ; tentativa++) {
+      const deNovo = [];
+      await Promise.all(faltam.map(async (ph) => {
+        const ch = channelId(ph.pairing.secret);
+        const req = sealRequest(ph.pairing, {
+          kind: opts.kind,
+          summary: opts.summary,
+          client: opts.client,
+          expiresAt: deadline,
+          windowMinutes: opts.windowMinutes,
+          allowWindow: opts.allowWindow,
+          pending: opts.pending
+        }, now());
+        let r;
+        try {
+          r = await api.post(ch, { reqId: req.reqId, box: req.box, exp: deadline });
+        } catch (_) {
+          deNovo.push(ph);
+          return;
+        }
+        if (r.status !== 204 && r.status !== 200) {
+          if (r.status >= 500 || r.status === 429) deNovo.push(ph);
+          return;
+        }
+        postados.push({ ph, ch, req });
+        sendRelayPush(ph.pairing, ph.pushToken, { fetch: opts.fetch, pushUrl: opts.pushUrl, onGone: ph.onPushGone });
+      }));
+      // Basta um celular receber; os outros não seguram o pedido
+      if (postados.length || !deNovo.length || ctl.signal.aborted) break;
+      const espera = Math.min(1000 * (tentativa + 1), 3000);
+      if (now() + espera > retryUntil) break;
+      await sleep(espera, ctl.signal);
+      faltam = deNovo;
+    }
+    if (ctl.signal.aborted && !postados.length) {
+      throw Object.assign(new Error('Cancelado'), { code: 'cancelled' });
+    }
     if (!postados.length) {
       throw Object.assign(new Error('Sem conexão com o serviço de aprovação pelo celular.'), { code: 'offline' });
     }

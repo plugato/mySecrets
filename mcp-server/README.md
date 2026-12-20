@@ -248,6 +248,19 @@ estar ligado: o processo stdio repassa `store_secret`/`store_secret_file` a ele,
 achando a porta em `<dados do app>/.mcp-endpoint` (criado pelo app enquanto o
 servidor roda) e o token em `<dados do app>/.mcp-token`. Nada a configurar.
 
+**App fechado:** quando um pedido precisa do app (`request_unlock`, gravação ou
+leitura com o cofre bloqueado) e ele está fechado, o processo stdio **abre o
+app** e espera o servidor local subir (até 30 s). Com um celular pareado, o
+servidor sobe já na tela de login e o pedido vai ao celular. O app aberto assim
+continua rodando quando o agente sai. Qual binário: `MYSECRETS_APP_PATH`, ou o
+próprio binário do app quando o stdio roda por ele (veja abaixo), ou a
+instalação padrão (`/opt/MySecrets/mysecrets`,
+`%LOCALAPPDATA%\Programs\MySecrets\MySecrets.exe`,
+`/Applications/MySecrets.app`). `MYSECRETS_NO_AUTOLAUNCH=1` desliga.
+
+No modo HTTP (A) isso não é possível: com o app fechado não há quem atenda na
+porta.
+
 ## Instalação (stdio)
 
 Não há dependências novas: usa apenas o `otplib` que o app já possui.
@@ -264,6 +277,13 @@ Com o app instalado (sem o repositório), o mesmo arquivo fica em
 `/opt/MySecrets/resources/app.asar.unpacked/mcp-server/index.js` (Linux) ou
 `%LOCALAPPDATA%\Programs\MySecrets\resources\app.asar.unpacked\mcp-server\index.js`
 (Windows). Precisa de `node` no PATH.
+
+Sem `node` instalado, use o próprio binário do app como Node (Linux):
+
+```bash
+claude mcp add --scope user -e ELECTRON_RUN_AS_NODE=1 mysecrets -- \
+  /opt/MySecrets/mysecrets /opt/MySecrets/resources/app.asar.unpacked/mcp-server/index.js
+```
 
 Ou, por projeto, em `.mcp.json` / configuração do cliente:
 
@@ -322,6 +342,12 @@ Reinicie o cliente após configurar.
 - `MYSECRETS_MCP_PORT` / `MYSECRETS_MCP_TOKEN` — (stdio) força a porta e o token
   do servidor local usado para repassar gravações, em vez de `.mcp-endpoint` e
   `.mcp-token`.
+- `MYSECRETS_APP_PATH` — (stdio) executável do app para abrir quando ele está
+  fechado.
+- `MYSECRETS_NO_AUTOLAUNCH=1` — (stdio) não abre o app; o pedido falha dizendo
+  para abrir.
+- `MYSECRETS_APP_START_TIMEOUT` — (stdio) quanto esperar o servidor local subir
+  depois de abrir o app, em ms (padrão 30000).
 
 ## Teste rápido
 

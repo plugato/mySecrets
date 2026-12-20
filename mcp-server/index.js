@@ -16,18 +16,29 @@
  * desbloquear), que pede confirmação ao usuário e grava pelo app. O endereço
  * vem de <userData>/.mcp-endpoint e o token de <userData>/.mcp-token, os dois
  * criados pelo app.
+ *
+ * App fechado: um pedido que precisa dele (login pelo celular, gravação,
+ * leitura com o cofre bloqueado) abre o app (launch-app.js) e espera o
+ * servidor local subir. MYSECRETS_NO_AUTOLAUNCH=1 desliga.
  */
 
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const net = require('net');
 const { dispatch, appError } = require('./core');
 const vault = require('./vault');
+const launcher = require('./launch-app');
 
 // Maior que o limite do servidor do app (260 s), que por sua vez é maior que o
 // prazo de confirmação (240 s) + gravação (10 s): a resposta verdadeira chega antes.
 const FORWARD_TIMEOUT = 275000;
 const activeForwards = new Set();
+// App fechado: quanto esperar o servidor local subir depois de abrir o app
+const APP_START_TIMEOUT = parseInt(process.env.MYSECRETS_APP_START_TIMEOUT || '30000', 10);
+
+/** Erro de "o app (servidor local) não está rodando": dá para abrir o app e repetir. */
+const appDown = (message) => Object.assign(new Error(message), { appDown: true });
 
 function appEndpoint() {
   let port = null;
@@ -50,7 +61,7 @@ let clientInfoName = null;
 function forwardToApp(name, args, { read = false } = {}) {
   const { port, token } = appEndpoint();
   if (!port || !token) {
-    return Promise.reject(new Error(name === 'request_unlock'
+    return Promise.reject(appDown(name === 'request_unlock'
       ? 'O MySecrets não está aberto (ou o servidor local está desligado). Abra o app: com um ' +
         'celular pareado, o servidor local já sobe na tela de login e o pedido vai ao celular.'
       : 'O servidor local do MySecrets está desligado. Abra o app, desbloqueie o cofre e ' +
@@ -98,18 +109,66 @@ function forwardToApp(name, args, { read = false } = {}) {
     // Fechar a conexão faz o servidor do app cancelar o pedido: nada é gravado depois
     req.on('timeout', () => req.destroy(new Error('O app não respondeu a tempo; o pedido foi cancelado.')));
     req.on('error', (err) => reject(err.code === 'ECONNREFUSED'
-      ? new Error('O servidor local do MySecrets não está rodando. Abra e desbloqueie o app.')
+      ? appDown('O servidor local do MySecrets não está rodando. Abra e desbloqueie o app.')
       : err));
     req.end(body);
   });
 }
 
+/** O servidor local aceita conexão na porta do .mcp-endpoint? */
+function serverUp() {
+  const { port, token } = appEndpoint();
+  if (!port || !token) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const sock = net.connect({ host: '127.0.0.1', port });
+    const fim = (ok) => { sock.destroy(); resolve(ok); };
+    sock.setTimeout(1000, () => fim(false));
+    sock.once('connect', () => fim(true));
+    sock.once('error', () => fim(false));
+  });
+}
+
+// Uma abertura por vez: vários pedidos ao mesmo tempo esperam a mesma
+let appStarting = null;
+
+/** Abre o app e espera o servidor local subir (com celular pareado, já na tela de login). */
+function ensureApp() {
+  if (appStarting) return appStarting;
+  appStarting = (async () => {
+    const exe = launcher.launchApp();
+    if (!exe) {
+      throw appDown('O MySecrets está fechado e não achei o app para abrir. Abra o app ' +
+        '(ou informe o caminho em MYSECRETS_APP_PATH).');
+    }
+    process.stderr.write('[mysecrets-mcp] App fechado: abrindo ' + exe + '\n');
+    const limite = Date.now() + APP_START_TIMEOUT;
+    while (Date.now() < limite && !shuttingDown) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (await serverUp()) return;
+    }
+    throw appDown('Abri o MySecrets, mas o servidor local não ligou. Pareie o celular ' +
+      '(Configurações > Celular) ou ligue o servidor no painel MCP.');
+  })().finally(() => { appStarting = null; });
+  return appStarting;
+}
+
+/** Repassa ao app; se ele estiver fechado, abre e repete uma vez. */
+async function forwardOpeningApp(name, args, opts) {
+  try {
+    return await forwardToApp(name, args, opts);
+  } catch (e) {
+    if (!e.appDown || !launcher.autoLaunchEnabled()) throw e;
+    await ensureApp();
+    return forwardToApp(name, args, opts);
+  }
+}
+
 const ctx = {
-  forward: (name, args) => forwardToApp(name, args),
+  forward: (name, args) => forwardOpeningApp(name, args),
   // Cofre bloqueado (ou aprovação "sempre"): o app pede a aprovação e lê
   requestRead: async (name, args) => {
     try {
-      return await forwardToApp(name, args, { read: true });
+      return await forwardOpeningApp(name, args, { read: true });
     } catch (e) {
       // Servidor do app desligado: explica o bloqueio em vez do erro de conexão
       if (!(e instanceof vault.VaultLockedError) && !e.declined && !e.expired && !e.cancelled && /servidor local/i.test(e.message)) {
