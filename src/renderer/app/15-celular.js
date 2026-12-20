@@ -115,7 +115,11 @@ if (window.electronAPI && window.electronAPI.onPhoneUnlockStatus) {
         if (!phoneWaiting) return;
         if (s.stage === 'searching') setPhoneLoginStatus(tr('Procurando o celular na rede…'));
         if (s.stage === 'woke') setPhoneLoginStatus(tr('Notificação enviada ao celular. Procurando na rede…'));
-        if (s.stage === 'remote') {
+        if (s.stage === 'remote' && Array.isArray(s.codes) && s.codes.length > 1) {
+            // Mais de um celular: cada um mostra o seu código
+            const lista = s.codes.map((c) => (c.phoneName || tr('celular')) + ': ' + c.code).join(' · ');
+            setPhoneLoginStatus(tr("Pedido enviado aos celulares pela internet. Aprove na notificação com a digital. Códigos: {0}", { 0: lista }));
+        } else if (s.stage === 'remote') {
             setPhoneLoginStatus(tr("Pedido enviado ao celular{0} pela internet. Aprove na notificação com a digital. Código: {1}", { 0: s.phoneName ? ' (' + s.phoneName + ')' : '', 1: s.code }));
         }
         if (s.stage === 'waiting') {

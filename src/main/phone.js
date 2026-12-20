@@ -28,6 +28,27 @@ function register(d) {
 
 const phoneLinkPath = () => path.join(deps.userDataPath, 'phone-link.json');
 const phone = { pending: null, abort: null };
+
+// ===== Registro das etapas (diagnóstico) =====
+//
+// <userData>/phone.log: cada etapa dos pedidos ao celular (busca na rede,
+// envio ao relay, push, resposta, prazo), com hora. Nada de senha ou chave;
+// só nomes de celular, códigos de conferência e status HTTP. Passando de
+// 512 KB, recomeça (a versão anterior fica em phone.log.1).
+const PHONE_LOG_MAX = 512 * 1024;
+
+function phoneLog(msg) {
+  const linha = `${new Date().toISOString()} ${msg}`;
+  console.log('[celular]', msg);
+  if (!deps || !deps.userDataPath) return;
+  try {
+    const arq = path.join(deps.userDataPath, 'phone.log');
+    try {
+      if (fs.statSync(arq).size > PHONE_LOG_MAX) fs.renameSync(arq, arq + '.1');
+    } catch (_) { /* ainda não existe */ }
+    fs.appendFileSync(arq, linha + '\n', { mode: 0o600 });
+  } catch (_) { /* registro é melhor esforço */ }
+}
 // Testes/desenvolvimento: IPs fixos em vez de varrer a rede (ex.: emulador via adb forward)
 const phoneTestHosts = process.env.MYSECRETS_PHONE_HOSTS ? process.env.MYSECRETS_PHONE_HOSTS.split(',').map(h => h.trim()).filter(Boolean) : undefined;
 
@@ -83,9 +104,15 @@ function relayPhones() {
 function requestRemoteApproval(opts) {
   const phones = relayPhones();
   if (!phones.length) return Promise.reject(Object.assign(new Error(t('Nenhum celular pareado')), { code: 'offline' }));
-  return phoneRelay.requestApproval(phones, opts).then((r) => {
+  const inicio = Date.now();
+  phoneLog(`pedido pela internet: ${opts.kind} de ${opts.client || '?'} para ${phones.map((p) => p.phoneName || 'celular').join(', ')} (prazo ${Math.round((opts.deadline - inicio) / 1000)} s)`);
+  return phoneRelay.requestApproval(phones, { log: phoneLog, ...opts }).then((r) => {
+    phoneLog(`pedido pela internet: ${r.decision} em ${Math.round((Date.now() - inicio) / 1000)} s (${r.phoneName || 'celular'})`);
     markUsed(r.pairId);
     return r;
+  }, (e) => {
+    phoneLog(`pedido pela internet: ${e.code || 'erro'} em ${Math.round((Date.now() - inicio) / 1000)} s — ${e.message}`);
+    throw e;
   });
 }
 
@@ -193,8 +220,12 @@ ipcMain.handle('phone-unlock', async () => {
   const ordenados = phones.slice().sort((a, b) => String(b.lastUsedAt || b.pairedAt).localeCompare(String(a.lastUsedAt || a.pairedAt)));
   const remote = agentAccessLib.readSettings(deps.userDataPath).remote;
   let ultimoErro = null;
+  const inicio = Date.now();
+  const seg = () => Math.round((Date.now() - inicio) / 1000);
+  phoneLog(`login pelo celular: início (${ordenados.length} celular(es), aprovar de qualquer lugar ${remote ? 'ligado' : 'desligado'})`);
   try {
     for (const p of ordenados) {
+      phoneLog(`login pelo celular: procurando ${p.phoneName || 'celular'} na rede local (último IP ${p.lastIp || '?'}${!remote && p.pushToken ? ', com push' : ''})`);
       try {
         const pairing = pairingFromStored(p);
         const r = await phoneLink.requestUnlock(pairing, {
@@ -206,8 +237,12 @@ ipcMain.handle('phone-unlock', async () => {
           pushToken: remote ? undefined : (p.pushToken || undefined),
           onPushGone: () => forgetPushToken(p.pairId),
           signal: controller.signal,
-          onStatus: (s) => sendPhoneStatus({ ...s, phoneName: s.phoneName || p.phoneName })
+          onStatus: (s) => {
+            phoneLog(`login pelo celular: rede local, etapa ${s.stage}${s.host ? ' em ' + s.host : ''}${s.code ? ', código ' + s.code : ''} (${seg()} s)`);
+            sendPhoneStatus({ ...s, phoneName: s.phoneName || p.phoneName });
+          }
         });
+        phoneLog(`login pelo celular: aprovado na rede local por ${p.phoneName || 'celular'} em ${seg()} s`);
         writePhoneLinks(readPhoneLinks().map(x => {
           if (x.pairId !== p.pairId) return x;
           const novo = { ...x, lastIp: r.host, lastUsedAt: new Date().toISOString() };
@@ -218,6 +253,7 @@ ipcMain.handle('phone-unlock', async () => {
         }));
         return { success: true, password: r.password };
       } catch (e) {
+        phoneLog(`login pelo celular: rede local, ${p.phoneName || 'celular'}: ${e.code || 'erro'} — ${e.message} (${seg()} s)`);
         if (e.code === 'cancelled' || e.code === 'denied') return { success: false, cancelled: e.code === 'cancelled', declined: e.code === 'denied' || undefined, error: e.message };
         ultimoErro = e;
       }
@@ -231,7 +267,11 @@ ipcMain.handle('phone-unlock', async () => {
           client: 'login',
           deadline: Date.now() + 2 * 60 * 1000,
           signal: controller.signal,
-          onPosted: (info) => sendPhoneStatus({ stage: 'remote', code: info.code, phoneName: info.phones.filter(Boolean).join(', ') })
+          onPosted: (info) => {
+            const codes = info.codes || [{ phoneName: '', code: info.code }];
+            phoneLog(`login pelo celular: pedido no relay, ${codes.map((c) => `${c.phoneName || 'celular'} código ${c.code}`).join(', ')} (${seg()} s)`);
+            sendPhoneStatus({ stage: 'remote', code: info.code, codes, phoneName: info.phones.filter(Boolean).join(', ') });
+          }
         });
         if (r.decision !== 'approve') return { success: false, declined: true, error: t('Pedido negado no celular') };
         return { success: true, password: r.password };
@@ -240,6 +280,7 @@ ipcMain.handle('phone-unlock', async () => {
         ultimoErro = e;
       }
     }
+    phoneLog(`login pelo celular: sem sucesso em ${seg()} s — ${ultimoErro ? ultimoErro.message : 'celular não encontrado'}`);
     return { success: false, error: ultimoErro ? ultimoErro.message : t('Celular não encontrado') };
   } finally {
     if (phone.abort === controller) phone.abort = null;

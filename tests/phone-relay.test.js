@@ -257,3 +257,80 @@ test('tempo da liberação: só 5, 15 ou 30 minutos', () => {
   assert.strictEqual(relay.windowMinutes(999), 5);
   assert.strictEqual(relay.windowMinutes(undefined), 5);
 });
+
+test('registro das etapas: envio, push e resposta, sem senha nem chave', async () => {
+  const net = await fakeNet();
+  const { pairing, qr } = link.createPairing('senha-secreta-123');
+  const linhas = [];
+  const pedidoP = relay.requestApproval([{ pairing, pushToken: 'tok-'.padEnd(30, 'x'), phoneName: 'Pixel' }],
+    { ...BASE, fetch: net.fetch, kind: 'unlock', deadline: Date.now() + 30000, log: (m) => linhas.push(m) });
+  await phoneAnswers(net, qr, (r, p) => ({ decision: 'approve', kd: p.unlockKey }));
+  await pedidoP;
+  const tudo = linhas.join('\n');
+  assert.match(tudo, /envio ao relay \(Pixel\): HTTP 20\d, código/);
+  assert.match(tudo, /push: HTTP 204/);
+  assert.match(tudo, /resposta do celular \(Pixel\): approve/);
+  assert.doesNotMatch(tudo, /senha-secreta-123/);
+});
+
+test('dois celulares: onPosted traz o código de cada um', async () => {
+  const net = await fakeNet();
+  const a = link.createPairing('senha');
+  const b = link.createPairing('senha');
+  let info = null;
+  const ctl = new AbortController();
+  const p = relay.requestApproval([{ pairing: a.pairing, phoneName: 'Pixel' }, { pairing: b.pairing, phoneName: 'Xiaomi' }],
+    { ...BASE, fetch: net.fetch, kind: 'unlock', deadline: Date.now() + 30000, signal: ctl.signal, onPosted: (i) => { info = i; ctl.abort(); } });
+  await assert.rejects(p, (e) => e.code === 'cancelled');
+  assert.strictEqual(info.codes.length, 2);
+  assert.deepStrictEqual(info.codes.map((c) => c.phoneName).sort(), ['Pixel', 'Xiaomi']);
+  for (const c of info.codes) assert.match(c.code, /^\d{3} \d{3}$/);
+  assert.notStrictEqual(info.codes[0].code, info.codes[1].code, 'cada pareamento tem o seu código');
+  assert.strictEqual(info.code, info.codes[0].code, 'code continua sendo o do primeiro');
+});
+
+test('push: rede falhou, tenta de novo até entregar; erro 4xx não insiste', async () => {
+  const { pairing } = link.createPairing('s');
+  let n = 0;
+  const falhaDuas = async () => { n++; if (n <= 2) throw new Error('fetch failed'); return { ok: true, status: 204 }; };
+  assert.strictEqual(await relay.sendRelayPush(pairing, 'tok'.padEnd(30, 'x'), { fetch: falhaDuas, pushUrl: BASE.pushUrl, retryMs: 10000 }), true);
+  assert.strictEqual(n, 3);
+
+  let m = 0;
+  const recusa = async () => { m++; return { ok: false, status: 400 }; };
+  assert.strictEqual(await relay.sendRelayPush(pairing, 'tok'.padEnd(30, 'x'), { fetch: recusa, pushUrl: BASE.pushUrl, retryMs: 10000 }), false);
+  assert.strictEqual(m, 1);
+
+  let k = 0;
+  const semRetry = async () => { k++; throw new Error('fetch failed'); };
+  assert.strictEqual(await relay.sendRelayPush(pairing, 'tok'.padEnd(30, 'x'), { fetch: semRetry, pushUrl: BASE.pushUrl }), false);
+  assert.strictEqual(k, 1, 'sem retryMs: uma tentativa só');
+});
+
+test('push: pedido cancelado para de insistir', async () => {
+  const { pairing } = link.createPairing('s');
+  let n = 0;
+  const ctl = new AbortController();
+  const sempreFalha = async () => { n++; throw new Error('fetch failed'); };
+  setTimeout(() => ctl.abort(), 1500);
+  const t0 = Date.now();
+  assert.strictEqual(await relay.sendRelayPush(pairing, 'tok'.padEnd(30, 'x'), { fetch: sempreFalha, pushUrl: BASE.pushUrl, retryMs: 30000, signal: ctl.signal }), false);
+  assert.ok(Date.now() - t0 < 4000, 'parou logo depois do cancelamento');
+  assert.ok(n >= 2 && n <= 3);
+});
+
+test('pedido com o push falhando no começo: o celular é avisado quando a rede volta', async () => {
+  const net = await fakeNet();
+  const { pairing, qr } = link.createPairing('senha');
+  let falhas = 0;
+  const fetch = async (url, init = {}) => {
+    if (url.endsWith('/push') && falhas < 2) { falhas++; throw new Error('fetch failed'); }
+    return net.fetch(url, init);
+  };
+  const pedidoP = relay.requestApproval([{ pairing, pushToken: 'tok-'.padEnd(30, 'x') }], { ...BASE, fetch, kind: 'unlock', deadline: Date.now() + 30000 });
+  for (let i = 0; i < 100 && !net.pushes.length; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.strictEqual(falhas, 2);
+  assert.strictEqual(net.pushes.length, 1, 'push entregue na 3ª tentativa');
+  await phoneAnswers(net, qr, (r, p) => ({ decision: 'approve', kd: p.unlockKey }));
+  assert.strictEqual((await pedidoP).decision, 'approve');
+});

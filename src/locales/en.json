@@ -660,5 +660,7 @@
   "Tempo esgotado: o login não foi aprovado a tempo.": "Time is up: the login was not approved in time.",
   "O pedido de login foi cancelado no PC.": "The login request was cancelled on the PC.",
   "{0} pediu para abrir o cofre: {1}": "{0} asked to unlock the vault: {1}",
-  "{0} pediu para abrir o cofre.": "{0} asked to unlock the vault."
+  "{0} pediu para abrir o cofre.": "{0} asked to unlock the vault.",
+  "celular": "phone",
+  "Pedido enviado aos celulares pela internet. Aprove na notificação com a digital. Códigos: {0}": "Request sent to your phones over the internet. Approve it in the notification with your fingerprint. Codes: {0}"
 }

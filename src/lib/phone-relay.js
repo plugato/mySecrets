@@ -201,9 +201,8 @@ function client(opts = {}) {
   };
 }
 
-async function sendRelayPush(pairing, token, opts = {}) {
-  const fetchFn = opts.fetch || globalThis.fetch;
-  if (!token || !fetchFn) return false;
+/** Um envio do push. Devolve { ok, retry }: retry = vale tentar de novo (rede, 5xx, 429). */
+async function pushOnce(fetchFn, pairing, token, opts) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opts.timeoutMs || 5000);
   try {
@@ -214,16 +213,44 @@ async function sendRelayPush(pairing, token, opts = {}) {
       signal: ctl.signal
     });
     if (r && r.status === 410 && opts.onGone) opts.onGone();
-    return !!(r && r.ok);
-  } catch (_) {
-    return false;
+    if (opts.log) opts.log(`push: HTTP ${r ? r.status : '?'}`);
+    const status = r ? r.status : 0;
+    return { ok: !!(r && r.ok), retry: status >= 500 || status === 429 };
+  } catch (e) {
+    if (opts.log) opts.log(`push: falhou (${e && e.message})`);
+    return { ok: false, retry: true };
   } finally {
     clearTimeout(timer);
   }
 }
 
+/**
+ * Push para o celular acordar e buscar o pedido. opts.retryMs: quanto tempo
+ * insistir se a rede falhar (padrão 0, uma tentativa); opts.signal para de
+ * insistir (pedido cancelado ou respondido).
+ */
+async function sendRelayPush(pairing, token, opts = {}) {
+  const fetchFn = opts.fetch || globalThis.fetch;
+  if (!token || !fetchFn) {
+    if (opts.log) opts.log('push: sem token do celular (só a busca do app no relay)');
+    return false;
+  }
+  const until = Date.now() + (opts.retryMs || 0);
+  for (let tentativa = 0; ; tentativa++) {
+    const r = await pushOnce(fetchFn, pairing, token, opts);
+    if (r.ok) return true;
+    if (!r.retry || (opts.signal && opts.signal.aborted)) return false;
+    const espera = Math.min(1000 * (tentativa + 1), 3000);
+    if (Date.now() + espera > until) return false;
+    await sleep(espera, opts.signal);
+    if (opts.signal && opts.signal.aborted) return false;
+  }
+}
+
 // Quanto tempo insistir em entregar o pedido ao serviço quando a rede falha
 const POST_RETRY_MS = 15000;
+// Quanto tempo insistir no push que acorda o celular
+const PUSH_RETRY_MS = parseInt(process.env.MYSECRETS_PUSH_RETRY_MS || '60000', 10);
 
 const sleep = (ms, signal) => new Promise((resolve) => {
   const t = setTimeout(resolve, ms);
@@ -235,7 +262,7 @@ const sleep = (ms, signal) => new Promise((resolve) => {
  * aberto ({ decision, ... }) ou null (prazo, cancelado). Respostas que não
  * abrem (lixo de quem sabe o canal) são ignoradas.
  */
-async function waitAnswer(api, pairing, ch, id, privateKey, { deadline, signal, waitS = 20, now = Date.now }) {
+async function waitAnswer(api, pairing, ch, id, privateKey, { deadline, signal, waitS = 20, now = Date.now, log = null }) {
   while (!(signal && signal.aborted) && now() < deadline) {
     const wait = Math.max(1, Math.min(waitS, Math.ceil((deadline - now()) / 1000)));
     let r;
@@ -243,6 +270,7 @@ async function waitAnswer(api, pairing, ch, id, privateKey, { deadline, signal, 
       r = await api.poll(ch, id, wait, signal);
     } catch (_) {
       if (signal && signal.aborted) return null;
+      if (log) log(`espera da resposta: sem rede (${_ && _.message}), tentando de novo`);
       await sleep(2000, signal); // sem rede: tenta de novo
       continue;
     }
@@ -250,12 +278,19 @@ async function waitAnswer(api, pairing, ch, id, privateKey, { deadline, signal, 
       try {
         return openAnswer(pairing.secret, pairing.pairId, id, privateKey, r.data);
       } catch (_) {
+        if (log) log('espera da resposta: resposta que não abre (ignorada)');
         await sleep(1000, signal);
         continue;
       }
     }
-    if (r.status === 404 || r.status === 410) return null; // sumiu (venceu)
-    if (r.status !== 204) await sleep(2000, signal);
+    if (r.status === 404 || r.status === 410) {
+      if (log) log(`espera da resposta: pedido sumiu do relay (HTTP ${r.status})`);
+      return null; // sumiu (venceu)
+    }
+    if (r.status !== 204) {
+      if (log) log(`espera da resposta: HTTP ${r.status}`);
+      await sleep(2000, signal);
+    }
   }
   return null;
 }
@@ -265,7 +300,8 @@ async function waitAnswer(api, pairing, ch, id, privateKey, { deadline, signal, 
  *
  * phones: [{ pairing, pushToken?, phoneName?, onPushGone? }]
  * opts:   { kind, summary, client, deadline, windowMinutes, allowWindow,
- *           pending, signal, fetch, url, pushUrl, onPosted(info) }
+ *           pending, signal, fetch, url, pushUrl, log(msg),
+ *           onPosted({ phones, code, codes: [{ phoneName, code }] }) }
  *
  * Devolve { decision: 'approve'|'deny', mode, minutes, password?, pairId,
  *           phoneName, reqId, privateKey } ou lança (code: 'offline' |
@@ -303,16 +339,22 @@ async function requestApproval(phones, opts) {
         let r;
         try {
           r = await api.post(ch, { reqId: req.reqId, box: req.box, exp: deadline });
-        } catch (_) {
+        } catch (e) {
+          if (opts.log) opts.log(`envio ao relay (${ph.phoneName || 'celular'}): falhou (${e && e.message})`);
           deNovo.push(ph);
           return;
         }
+        if (opts.log) opts.log(`envio ao relay (${ph.phoneName || 'celular'}): HTTP ${r.status}, código ${req.body.code}`);
         if (r.status !== 204 && r.status !== 200) {
           if (r.status >= 500 || r.status === 429) deNovo.push(ph);
           return;
         }
         postados.push({ ph, ch, req });
-        sendRelayPush(ph.pairing, ph.pushToken, { fetch: opts.fetch, pushUrl: opts.pushUrl, onGone: ph.onPushGone });
+        // Rede falhando: insiste no push enquanto o pedido espera (até 60 s)
+        sendRelayPush(ph.pairing, ph.pushToken, {
+          fetch: opts.fetch, pushUrl: opts.pushUrl, onGone: ph.onPushGone, log: opts.log,
+          signal: ctl.signal, retryMs: Math.min(PUSH_RETRY_MS, Math.max(0, deadline - now()))
+        });
       }));
       // Basta um celular receber; os outros não seguram o pedido
       if (postados.length || !deNovo.length || ctl.signal.aborted) break;
@@ -329,13 +371,19 @@ async function requestApproval(phones, opts) {
     }
     if (opts.onPosted) {
       try {
-        opts.onPosted({ phones: postados.map((p) => p.ph.phoneName || ''), code: postados[0].req.body.code });
+        opts.onPosted({
+          phones: postados.map((p) => p.ph.phoneName || ''),
+          code: postados[0].req.body.code,
+          // Cada celular recebe o seu código: a tela do PC mostra todos
+          codes: postados.map((p) => ({ phoneName: p.ph.phoneName || '', code: p.req.body.code }))
+        });
       } catch (_) { /* aviso é melhor esforço */ }
     }
 
     const esperas = postados.map((p) => waitAnswer(api, p.ph.pairing, p.ch, p.req.reqId, p.req.privateKey,
-      { deadline, signal: ctl.signal, now })
+      { deadline, signal: ctl.signal, now, log: opts.log })
       .then((ans) => {
+        if (opts.log) opts.log(`resposta do celular (${p.ph.phoneName || 'celular'}): ${ans ? ans.decision : 'nenhuma'}`);
         if (!ans || ans.decision === 'end') throw new Error('sem resposta');
         return { ans, p };
       }));
@@ -345,6 +393,7 @@ async function requestApproval(phones, opts) {
       venceu = await Promise.any(esperas);
     } catch (_) {
       if (opts.signal && opts.signal.aborted) throw Object.assign(new Error('Cancelado'), { code: 'cancelled' });
+      if (opts.log) opts.log('prazo acabou sem resposta do celular');
       throw Object.assign(new Error('O celular não respondeu a tempo.'), { code: 'expired' });
     }
     const { ans, p } = venceu;
@@ -381,7 +430,7 @@ async function requestApproval(phones, opts) {
     // de novo e apagam a notificação. Quem responder antes disso recebe 410.
     await Promise.all(postados.map((p) => api.remove(p.ch, p.req.reqId).catch(() => {})));
     postados.filter((p) => p.ph.pairing.pairId !== respondeu)
-      .forEach((p) => sendRelayPush(p.ph.pairing, p.ph.pushToken, { fetch: opts.fetch, pushUrl: opts.pushUrl }));
+      .forEach((p) => sendRelayPush(p.ph.pairing, p.ph.pushToken, { fetch: opts.fetch, pushUrl: opts.pushUrl, retryMs: 15000 }));
   }
 }
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-19
+
+### Added
+- Phone requests log each step to `<userData>/phone.log` (local network search, relay post, push, answer, deadline), with time; no passwords or keys, only phone names, verification codes and HTTP status. Rotates at 512 KB (`phone.log.1`).
+- Sign-in by phone with more than one phone paired: the sign-in screen shows each phone's verification code (it showed only the first one's, so the code on the PC could differ from the one on your phone).
+
+### Fixed
+- Phone approval: the push that wakes the phone is retried for up to 60 s when the network fails (it was sent once; a short outage left the phone without the notification and the request expired). Stops as soon as the request is answered or cancelled; the push that clears the notification retries for 15 s.
+
 ## [2.7.1] - 2026-12-19
 
 ### Added
