@@ -87,7 +87,7 @@ async function appUp() {
 
 async function openApp() {
   if (await appUp()) return { success: true };
-  let tab = null;
+  let tab;
   try {
     tab = await chrome.tabs.create({ url: APP_LINK, active: true });
   } catch (e) {
