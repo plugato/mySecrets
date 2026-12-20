@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.8.0] - 2026-12-20
 
+### Added
+- Extension 1.9.0: "Open the app" button when the app is closed. The app registers the `mysecrets://open` link, which only opens or focuses the window; the extension opens it and waits for the local server.
+
 ### Changed
 - Android: new look for the Play Store launch. The app uses the brand colors of the desktop app (indigo → violet, light and dark) instead of the wallpaper colors (Material You), with rounder shapes and bolder titles. Unlock and first-run screens show the app logo (first run also lists what the app does); the vault list shows each entry as a card with a colored icon per type, a rounded search bar and MFA codes with a countdown ring; the detail screen opens with a header (icon, title, type), a highlighted MFA code and tags as chips; the edit screen has type chips with icons and a favorite switch; settings sections have icons. Errors show in a red banner.
 - Android: new app icon, a white shield with the brand "M" cut out, over a deep night gradient (#14123A → #3B1E7A). It is an adaptive vector icon (the same shape is the monochrome layer for themed icons on Android 13+) and replaces the padlock bitmap with the rounded square baked in. The same mark is the logo inside the app (unlock, first run, top bar) and in the Play Store images.
