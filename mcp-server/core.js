@@ -26,6 +26,10 @@ const BROWSER_TOOLS = new Set(['vault_status', 'match_url', 'get_credentials', '
 // Leituras que, com o cofre bloqueado (ou sempre, se configurado), pedem
 // aprovação ao app: na janela do PC ou no celular, de qualquer lugar.
 const APPROVABLE_READS = new Set(['list_secrets', 'search_secrets', 'match_url', 'get_credentials', 'get_otp', 'get_secret_file']);
+
+// Pedir o login (desbloquear o app) pelo celular, antes de ler ou gravar.
+// Só agentes; a extensão do navegador não pode.
+const UNLOCK_TOOL = 'request_unlock';
 const PROTOCOL_VERSION = '2024-11-05';
 
 // ===== Utilidades de busca =====
@@ -267,6 +271,23 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false }
   },
   {
+    name: UNLOCK_TOOL,
+    description:
+      'Pede ao usuário para desbloquear (fazer login no) MySecrets pelo celular pareado. ' +
+      'Use quando vault_status indicar cofre bloqueado e você for fazer várias leituras ou ' +
+      'gravações: o app abre a janela e manda o pedido de login ao celular; aprovado com a ' +
+      'digital, o cofre fica aberto no PC e as próximas chamadas não pedem aprovação uma a uma. ' +
+      'Espera a resposta (até 4 minutos); não repita enquanto espera. Se o cofre já estiver ' +
+      'aberto, volta na hora.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        reason: { type: 'string', description: 'Por que o agente precisa do cofre (aparece no app). Ex.: "atualizar o token do GitHub".' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
     name: 'list_secrets',
     description:
       'Lista as entradas do cofre SEM expor senhas ou segredos OTP. ' +
@@ -467,6 +488,8 @@ function callTool(name, args = {}, ctx = {}) {
         accessible: !!(s.valid && s.unlocked),
         // Bloqueado, mas o app pode pedir aprovação (janela do PC ou celular)
         approvalAvailable: !!ctx.requestRead || undefined,
+        // Bloqueado: request_unlock pede o login ao celular
+        unlockAvailable: (!(s.valid && s.unlocked) && !!(ctx.requestUnlock || ctx.forward)) || undefined,
         readApproval: policy || undefined,
         readWindowUntil: s.valid && s.scope === 'agent-read' && s.sessionData.expiresAt
           ? new Date(s.sessionData.expiresAt).toISOString() : undefined,
@@ -624,6 +647,32 @@ async function callWriteTool(name, args, ctx) {
 }
 
 /**
+ * Login pelo celular pedido por um agente. Cofre já aberto: volta na hora.
+ * Bloqueado: ctx.requestUnlock (transporte HTTP, por IPC ao app) faz o app
+ * mostrar a janela e pedir o login ao celular; ctx.forward (stdio) repassa
+ * ao servidor do app. Volta quando o cofre abrir (pelo celular ou pela senha
+ * digitada no PC), ou com o erro (negado, tempo esgotado, cancelado).
+ */
+async function callUnlockTool(args, ctx) {
+  if (ctx.allowWrite === false) throw new Error(`${UNLOCK_TOOL} não é permitido para este cliente.`);
+  const s = vault.checkSession();
+  if (s.valid && s.unlocked && s.scope !== 'agent-read') {
+    return { unlocked: true, alreadyUnlocked: true, message: 'O cofre já está desbloqueado.' };
+  }
+  if (ctx.forward) return ctx.forward(UNLOCK_TOOL, args);
+  if (!ctx.requestUnlock) throw new Error('Pedir o login pelo celular não está disponível neste transporte.');
+  const reason = typeof args.reason === 'string' ? args.reason.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  const result = await ctx.requestUnlock({ reason });
+  if (!result || !result.success) throw appError(result, 'O cofre não foi desbloqueado.');
+  return {
+    unlocked: true,
+    alreadyUnlocked: result.alreadyUnlocked || undefined,
+    via: result.via || undefined,
+    message: 'Cofre desbloqueado. Leituras e gravações já podem ser feitas.'
+  };
+}
+
+/**
  * Leitura. Com o cofre aberto (e aprovação "só com o cofre bloqueado") lê
  * direto, como sempre. Bloqueado, ou com aprovação "sempre", pede ao app
  * (ctx.requestRead), que pergunta na janela do PC e/ou no celular e devolve
@@ -678,6 +727,7 @@ async function dispatch(msg, ctx = {}) {
         let approval;
         let audited = false;
         if (WRITE_TOOLS.has(toolName)) data = await callWriteTool(toolName, toolArgs, ctx);
+        else if (toolName === UNLOCK_TOOL) data = await callUnlockTool(toolArgs, ctx);
         else ({ data, approval, audited } = await callReadTool(toolName, toolArgs, ctx));
         // Registro das leituras (ids, sem conteúdo); nunca impede a resposta
         if (!audited) {
@@ -713,7 +763,9 @@ module.exports = {
   WRITE_TOOLS,
   BROWSER_TOOLS,
   APPROVABLE_READS,
+  UNLOCK_TOOL,
   appError,
+  callUnlockTool,
   matchUrl,
   urlMatchScore,
   parseSiteUrl,

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-19
+
+### Added
+- MCP `request_unlock`: an agent can ask to sign in before reading or writing. The app shows its window and the sign-in screen sends the request to the paired phone (same path as "Approve on phone"); once approved with the fingerprint, the vault is open on the PC. Typing the master password also counts. Several agents asking at once share one request; denying, cancelling on the PC or the agent disconnecting is reported back (`declined`/`cancelled`/`expired`). `vault_status` returns `unlockAvailable` while locked. Not available to the browser extension.
+- With a phone paired, the local server now also starts on the sign-in screen when "start the server on unlock" is on (before, only with "approve from anywhere"), so the request can arrive before signing in.
+
 ## [2.6.0] - 2026-12-07
 
 Extension 1.8.0.

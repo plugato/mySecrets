@@ -218,7 +218,7 @@ ipcMain.handle('phone-unlock', async () => {
         }));
         return { success: true, password: r.password };
       } catch (e) {
-        if (e.code === 'cancelled' || e.code === 'denied') return { success: false, cancelled: e.code === 'cancelled', error: e.message };
+        if (e.code === 'cancelled' || e.code === 'denied') return { success: false, cancelled: e.code === 'cancelled', declined: e.code === 'denied' || undefined, error: e.message };
         ultimoErro = e;
       }
     }
@@ -233,7 +233,7 @@ ipcMain.handle('phone-unlock', async () => {
           signal: controller.signal,
           onPosted: (info) => sendPhoneStatus({ stage: 'remote', code: info.code, phoneName: info.phones.filter(Boolean).join(', ') })
         });
-        if (r.decision !== 'approve') return { success: false, error: t('Pedido negado no celular') };
+        if (r.decision !== 'approve') return { success: false, declined: true, error: t('Pedido negado no celular') };
         return { success: true, password: r.password };
       } catch (e) {
         if (e.code === 'cancelled') return { success: false, cancelled: true, error: e.message };

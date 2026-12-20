@@ -50,9 +50,11 @@ let clientInfoName = null;
 function forwardToApp(name, args, { read = false } = {}) {
   const { port, token } = appEndpoint();
   if (!port || !token) {
-    return Promise.reject(new Error(
-      'O servidor local do MySecrets está desligado. Abra o app, desbloqueie o cofre e ' +
-      'ligue o servidor MCP (botão MCP > Iniciar servidor, ou "iniciar ao desbloquear").'
+    return Promise.reject(new Error(name === 'request_unlock'
+      ? 'O MySecrets não está aberto (ou o servidor local está desligado). Abra o app: com um ' +
+        'celular pareado, o servidor local já sobe na tela de login e o pedido vai ao celular.'
+      : 'O servidor local do MySecrets está desligado. Abra o app, desbloqueie o cofre e ' +
+        'ligue o servidor MCP (botão MCP > Iniciar servidor, ou "iniciar ao desbloquear").'
     ));
   }
   const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });

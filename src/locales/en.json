@@ -654,5 +654,11 @@
   "Ano da validade": "Expiration year",
   "Mês da validade": "Expiration month",
   "Número de cartão inválido": "Invalid card number",
-  "Salvo em {0}": "Saved on {0}"
+  "Salvo em {0}": "Saved on {0}",
+  "Nenhum celular pareado para aprovar o login. Desbloqueie o MySecrets no PC ou pareie o celular (Configurações > Celular).": "No phone paired to approve the login. Unlock MySecrets on the PC or pair your phone (Settings > Phone).",
+  "O cofre não foi desbloqueado.": "The vault was not unlocked.",
+  "Tempo esgotado: o login não foi aprovado a tempo.": "Time is up: the login was not approved in time.",
+  "O pedido de login foi cancelado no PC.": "The login request was cancelled on the PC.",
+  "{0} pediu para abrir o cofre: {1}": "{0} asked to unlock the vault: {1}",
+  "{0} pediu para abrir o cofre.": "{0} asked to unlock the vault."
 }

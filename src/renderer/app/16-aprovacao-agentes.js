@@ -168,12 +168,17 @@ if (window.electronAPI && window.electronAPI.onAgentReadWindow) {
     window.electronAPI.onAgentReadWindow(renderReadWindow);
 }
 
-/** Com a aprovação pelo celular ligada, o servidor local roda mesmo com o cofre bloqueado. */
+/**
+ * Com um celular pareado, o servidor local roda já na tela de login (cofre
+ * bloqueado): os agentes podem pedir aprovação ou o login pelo celular
+ * (request_unlock). Liga com "aprovar de qualquer lugar" ou com "iniciar o
+ * servidor ao desbloquear".
+ */
 async function startMcpForRemote() {
     if (!window.electronAPI.agentApprovalGet) return;
     try {
         const atual = await window.electronAPI.agentApprovalGet();
-        if (!atual.settings.remote || !atual.phones) return;
+        if (!atual.phones || !(atual.settings.remote || getSettings().mcpAutoStart === true)) return;
         const r = await window.electronAPI.mcpStart({ port: getSettings().mcpPort || 8765 });
         if (r && r.success && typeof refreshMcpStatus === 'function') refreshMcpStatus();
     } catch (_) { /* o usuário liga pelo painel MCP */ }

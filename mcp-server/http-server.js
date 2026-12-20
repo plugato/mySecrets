@@ -106,7 +106,7 @@ const PAIR_TIMEOUT = 60000; // o usuário pode precisar responder a pergunta no 
 const AGENT_WRITE_TIMEOUT = parseInt(process.env.MYSECRETS_AGENT_WRITE_TIMEOUT || '260000', 10); // env: só para testes
 // Leitura com o cofre bloqueado (ou aprovação "sempre"): mesmos prazos da gravação
 const AGENT_READ_TIMEOUT = AGENT_WRITE_TIMEOUT;
-const RESULT_TYPES = new Set(['save_login_result', 'pair_result', 'agent_write_result', 'agent_read_result', 'passkey_create_result', 'save_card_result']);
+const RESULT_TYPES = new Set(['save_login_result', 'pair_result', 'agent_write_result', 'agent_read_result', 'agent_unlock_result', 'passkey_create_result', 'save_card_result']);
 const pendingAsks = new Map();
 
 if (process.send) {
@@ -188,6 +188,12 @@ function submitAgentWrite(pedido, res) {
 function submitAgentRead(pedido, res) {
   return submitToApp('agent_read', pedido, res, AGENT_READ_TIMEOUT,
     'O app não respondeu a tempo; o pedido de leitura foi cancelado.');
+}
+
+// Login pelo celular pedido por um agente: mesmos prazos da gravação
+function submitAgentUnlock(pedido, res) {
+  return submitToApp('agent_unlock', pedido, res, AGENT_WRITE_TIMEOUT,
+    'O app não respondeu a tempo; o pedido de login foi cancelado.');
 }
 
 function submitToApp(type, pedido, res, timeout, timeoutError) {
@@ -287,6 +293,7 @@ function toolContext(req, res) {
       if (!r || !r.success) throw appError(r, 'O app não liberou a leitura.');
       return { data: r.data, approval: r.approval };
     };
+    ctx.requestUnlock = ({ reason }) => submitAgentUnlock({ client, reason }, res);
   }
   return ctx;
 }

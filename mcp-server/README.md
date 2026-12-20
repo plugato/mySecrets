@@ -47,6 +47,7 @@ Sempre"). O registro de leituras mostra como cada uma foi liberada.
 | Ferramenta | O que faz |
 |------------|-----------|
 | `vault_status` | Diz se o cofre está acessível (app aberto e desbloqueado). |
+| `request_unlock` | Pede o login no app pelo celular pareado (cofre bloqueado). O app abre a janela e manda o pedido ao celular; aprovado com a digital, o cofre fica aberto no PC. |
 | `list_secrets` | Lista entradas **sem** expor senhas/segredos. |
 | `search_secrets` | Busca por título, URL/domínio, usuário ou tag (sem senhas). |
 | `match_url` | Entradas do mesmo site de uma URL (host ou domínio registrável, pela Public Suffix List). Usado pela extensão. |

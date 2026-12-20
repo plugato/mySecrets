@@ -5,6 +5,11 @@
 
 let phoneShown = false;
 let phoneWaiting = false;
+// Login pelo celular em andamento (botão ou pedido de agente): um só por vez
+let phoneLoginPromise = null;
+// Pedido de agente (request_unlock) que começou o login em andamento
+let phoneAgentJob = null;
+let phoneAgentNote = '';
 
 async function updatePhoneButton() {
     const btn = document.getElementById('phone-login-btn');
@@ -22,43 +27,87 @@ async function updatePhoneButton() {
 function setPhoneLoginStatus(text) {
     const el = document.getElementById('phone-login-status');
     if (!el) return;
-    el.textContent = text || '';
-    el.style.display = text ? 'block' : 'none';
+    // Pedido de agente: quem pediu e por quê, acima do andamento
+    const full = text && phoneAgentNote ? phoneAgentNote + '\n' + text : (text || '');
+    el.style.whiteSpace = 'pre-line';
+    el.textContent = full;
+    el.style.display = full ? 'block' : 'none';
 }
 
-async function handlePhoneLogin() {
-    const btn = document.getElementById('phone-login-btn');
-    const label = btn.querySelector('span:last-child');
+/** Botão "Aprovar pelo celular": começa o pedido, ou cancela o que está esperando. */
+function handlePhoneLogin() {
     if (phoneWaiting) {
         window.electronAPI.phoneCancel().catch(() => {});
         return;
     }
+    startPhoneLogin();
+}
+
+function startPhoneLogin() {
+    if (!phoneLoginPromise) {
+        phoneLoginPromise = runPhoneLogin().finally(() => { phoneLoginPromise = null; });
+    }
+    return phoneLoginPromise;
+}
+
+/** Pede a aprovação ao celular e abre o cofre. Devolve { success, cancelled?, declined?, error? }. */
+async function runPhoneLogin() {
+    const btn = document.getElementById('phone-login-btn');
+    const label = btn.querySelector('span:last-child');
     hideError(loginError);
     phoneWaiting = true;
     label.textContent = tr('Cancelar pedido ao celular');
     setPhoneLoginStatus(tr('Procurando o celular na rede…'));
     try {
         const r = await window.electronAPI.phoneUnlock();
-        if (mainScreen.style.display === 'block') return;
+        if (mainScreen.style.display === 'block') return { success: true };
         if (!r.success) {
             if (!r.cancelled) showError(loginError, r.error);
-            return;
+            return { success: false, cancelled: !!r.cancelled, declined: !!r.declined, error: r.error };
         }
         const result = await window.electronAPI.loadData(r.password);
         if (result.success) {
             currentMasterPassword = r.password;
             currentData = result.data || [];
             showMainScreen();
-        } else {
-            showError(loginError, tr('A senha guardada para o celular não abre mais este cofre. Entre com a senha mestra e pareie o celular de novo.'));
+            return { success: true };
         }
+        const msg = tr('A senha guardada para o celular não abre mais este cofre. Entre com a senha mestra e pareie o celular de novo.');
+        showError(loginError, msg);
+        return { success: false, error: msg };
     } catch (error) {
-        showError(loginError, tr('Erro ao pedir aprovação ao celular'));
+        const msg = tr('Erro ao pedir aprovação ao celular');
+        showError(loginError, msg);
+        return { success: false, error: msg };
     } finally {
         phoneWaiting = false;
+        phoneAgentJob = null;
+        phoneAgentNote = '';
         label.textContent = tr('Aprovar pelo celular');
         setPhoneLoginStatus('');
     }
+}
+
+// Agente pediu o login (request_unlock): o processo principal já mostrou a
+// janela; aqui o pedido vai ao celular como no botão
+if (window.electronAPI && window.electronAPI.onAgentUnlockRequest) {
+    window.electronAPI.onAgentUnlockRequest(async (req) => {
+        const reply = (r) => window.electronAPI.agentUnlockResult(req.jobId, r).catch(() => {});
+        if (mainScreen.style.display === 'block') return reply({ success: true });
+        if (!phoneShown) await updatePhoneButton();
+        if (!phoneShown) return reply({ success: false, error: tr('Nenhum celular pareado') });
+        if (!phoneLoginPromise) {
+            phoneAgentJob = req.jobId;
+            phoneAgentNote = req.reason
+                ? tr("{0} pediu para abrir o cofre: {1}", { 0: req.client || 'agente', 1: req.reason })
+                : tr("{0} pediu para abrir o cofre.", { 0: req.client || 'agente' });
+        }
+        reply(await startPhoneLogin());
+    });
+    window.electronAPI.onAgentUnlockCancel((jobId) => {
+        // Só cancela o que o próprio agente começou (não o login que o usuário pediu)
+        if (phoneWaiting && phoneAgentJob === jobId) window.electronAPI.phoneCancel().catch(() => {});
+    });
 }
 
 if (window.electronAPI && window.electronAPI.onPhoneUnlockStatus) {

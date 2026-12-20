@@ -227,6 +227,17 @@ function handleMcpMessage(child, msg) {
     agentAccess.cancelRead(msg.reqId);
     return;
   }
+  if (msg && msg.type === 'agent_unlock') {
+    agentAccess.handleUnlock(msg.reqId, msg.payload).then((result) => {
+      if (!result || !result.success) console.log('Login pedido por agente não concluído:', (result && result.error) || 'sem resposta');
+      try { child.send({ type: 'agent_unlock_result', reqId: msg.reqId, result }); } catch (_) { /* filho encerrado */ }
+    });
+    return;
+  }
+  if (msg && msg.type === 'agent_unlock_cancel') {
+    agentAccess.cancelUnlock(msg.reqId);
+    return;
+  }
   if (msg && msg.type === 'pair_request') {
     approveExtension(msg.payload && msg.payload.origin).then((ok) => {
       const result = ok ? { success: true } : { success: false, error: t('Conexão recusada no app') };

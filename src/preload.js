@@ -62,6 +62,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   phoneUnlock: () => ipcRenderer.invoke('phone-unlock'),
   onPhoneUnlockStatus: (callback) => ipcRenderer.on('phone-unlock-status', (event, data) => callback(data)),
   onPhonePairStatus: (callback) => ipcRenderer.on('phone-pair-status', (event, text) => callback(text)),
+  // Agente pedindo o login pelo celular (ferramenta request_unlock)
+  onAgentUnlockRequest: (callback) => ipcRenderer.on('agent-unlock-request', (event, data) => callback(data)),
+  onAgentUnlockCancel: (callback) => ipcRenderer.on('agent-unlock-cancel', (event, jobId) => callback(jobId)),
+  agentUnlockResult: (jobId, result) => ipcRenderer.invoke('agent-unlock-result', jobId, result),
 
   // Servidor MCP (integração com assistentes de IA)
   mcpStatus: () => ipcRenderer.invoke('mcp-status'),

@@ -440,12 +440,146 @@ function cancelRead(reqId) {
   if (ctl) ctl.abort();
 }
 
+// ===== Login pedido por agente (request_unlock) =====
+//
+// O agente pede o login antes de ler ou gravar: o app mostra a janela e a tela
+// de login pede a aprovação ao celular (o mesmo caminho do botão "Aprovar pelo
+// celular"). Aprovado com a digital, o renderer abre o cofre como num login
+// normal. Digitar a senha mestra no PC também conta. Vários agentes pedindo ao
+// mesmo tempo dividem um pedido só ao celular.
+
+const unlockAborts = new Map(); // reqId -> AbortController
+const rendererUnlocks = new Map(); // jobId -> resolve(resultado do renderer)
+let unlockAttempt = null; // { jobId, promise, waiters: Set }
+
+ipcMain.handle('agent-unlock-result', async (event, jobId, result) => {
+  const done = rendererUnlocks.get(jobId);
+  if (done) {
+    rendererUnlocks.delete(jobId);
+    done(result || { success: false });
+  }
+  return true;
+});
+
+/** Abre a janela e manda a tela de login pedir a aprovação ao celular. */
+function startUnlockAttempt(client, reason) {
+  const w = win();
+  if (!w || w.isDestroyed()) return null;
+  const jobId = crypto.randomUUID();
+  const promise = new Promise((resolve) => rendererUnlocks.set(jobId, resolve));
+  const attempt = { jobId, promise, waiters: new Set() };
+  unlockAttempt = attempt;
+  promise.then(() => { if (unlockAttempt === attempt) unlockAttempt = null; });
+  send('agent-unlock-request', { jobId, client, reason });
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+  return attempt;
+}
+
+/** Quem esperava desistiu; sem mais ninguém esperando, cancela o pedido ao celular. */
+function leaveUnlockAttempt(attempt, waiter) {
+  attempt.waiters.delete(waiter);
+  if (attempt.waiters.size) return;
+  const done = rendererUnlocks.get(attempt.jobId);
+  if (!done) return;
+  rendererUnlocks.delete(attempt.jobId);
+  send('agent-unlock-cancel', attempt.jobId);
+  done({ success: false, cancelled: true });
+}
+
+async function processUnlock(job) {
+  if (deps.currentSessionPassword()) return { success: true, alreadyUnlocked: true };
+  if (!phone.hasPhones()) {
+    return {
+      success: false,
+      locked: true,
+      error: t('Nenhum celular pareado para aprovar o login. Desbloqueie o MySecrets no PC ou pareie o celular (Configurações > Celular).')
+    };
+  }
+  const attempt = unlockAttempt || startUnlockAttempt(job.client, job.reason);
+  if (!attempt) return { success: false, locked: true, error: t('App sem janela aberta') };
+  const waiter = {};
+  attempt.waiters.add(waiter);
+
+  const ctl = linked(job.signal);
+  const prazo = setTimeout(() => ctl.abort(), Math.max(0, job.deadline - Date.now()));
+  try {
+    const d = await lib.firstDecision([
+      // Cofre aberto no PC: pelo celular (o renderer faz o login) ou pela senha digitada
+      {
+        name: 'pc',
+        promise: waitUnlocked(ctl.signal).then((ok) => (ok ? { decided: true, approved: true } : { decided: false, cancelled: true }))
+      },
+      // Resposta da tela de login: só a falha decide aqui (negado, cancelado, erro)
+      {
+        name: 'phone',
+        promise: Promise.race([
+          attempt.promise,
+          // Agente desistiu ou prazo: não espera a tela de login responder
+          new Promise((resolve) => ctl.signal.addEventListener('abort', () => resolve({ aborted: true }), { once: true }))
+        ]).then((r) => {
+          if (r && r.aborted) return { decided: false, cancelled: true };
+          if (r && r.success) return waitUnlocked(ctl.signal).then((ok) => (ok ? { decided: true, approved: true } : { decided: false }));
+          // "Cancelar pedido ao celular" no PC: o agente fica sabendo na hora
+          if (r && r.cancelled) return { decided: true, approved: false, cancelled: true, error: r.error };
+          return { decided: true, approved: false, declined: !!(r && r.declined), error: (r && r.error) || t('O cofre não foi desbloqueado.') };
+        })
+      }
+    ]);
+    if (d.approved) {
+      // O login pelo celular abre a sessão (onUnlock) antes de a tela de login
+      // responder: espera um pouco a resposta para saber se veio do celular
+      let via = d.source === 'phone' ? 'phone' : 'pc';
+      if (via === 'pc') {
+        const r = await Promise.race([attempt.promise, new Promise((res) => setTimeout(() => res(null), 2000))]);
+        if (r && r.success) via = 'phone';
+      }
+      console.log(`Cofre desbloqueado a pedido de ${job.client} (${via === 'phone' ? 'celular' : 'senha no PC'})`);
+      return { success: true, via };
+    }
+    if (job.signal.aborted) return { success: false, cancelled: true, error: t('O agente cancelou o pedido.') };
+    if (Date.now() >= job.deadline) return { success: false, expired: true, error: t('Tempo esgotado: o login não foi aprovado a tempo.') };
+    if (d.declined) return { success: false, declined: true, error: d.error || t('Pedido negado no celular') };
+    if (d.cancelled) return { success: false, cancelled: true, error: d.error || t('O pedido de login foi cancelado no PC.') };
+    return { success: false, locked: true, error: d.error || t('O cofre não foi desbloqueado.') };
+  } finally {
+    clearTimeout(prazo);
+    ctl.abort();
+    leaveUnlockAttempt(attempt, waiter);
+  }
+}
+
+/** Pedido de login vindo do servidor local (ferramenta request_unlock). */
+function handleUnlock(reqId, payload) {
+  const ctl = new AbortController();
+  unlockAborts.set(reqId, ctl);
+  // eslint-disable-next-line no-control-regex -- uma linha só, sem caracteres de controle
+  const linha = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const job = {
+    client: linha(payload && payload.client, 60) || 'agente',
+    reason: linha(payload && payload.reason, 200),
+    deadline: Date.now() + APPROVAL_WINDOW,
+    signal: ctl.signal
+  };
+  return processUnlock(job)
+    .catch((e) => ({ success: false, error: e.message }))
+    .finally(() => unlockAborts.delete(reqId));
+}
+
+function cancelUnlock(reqId) {
+  const ctl = unlockAborts.get(reqId);
+  if (ctl) ctl.abort();
+}
+
 module.exports = {
   register,
   writeSummary,
   confirmWrite,
   handleRead,
   cancelRead,
+  handleUnlock,
+  cancelUnlock,
   onLock,
   onUnlock,
   readWindowActive: () => readWindow.active(),
