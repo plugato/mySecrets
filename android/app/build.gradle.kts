@@ -52,7 +52,7 @@ android {
     defaultConfig {
         applicationId = "com.mysecrets.app"
         minSdk = 28
-        targetSdk = 35
+        targetSdk = 36
         versionCode = vMajor * 10000 + vMinor * 100 + vPatch
         versionName = appVersion
         buildConfigField("String", "GOOGLE_CLIENT_ID", googleClientId.quoted())
