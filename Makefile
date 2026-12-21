@@ -239,15 +239,10 @@ extension:
 		echo "$(RED)❌ Pasta chrome-extension não encontrada$(NC)"; \
 	fi
 
-# Gera ícones da extensão
+# Gera os ícones (app do PC, extensão, site e Android) a partir do ícone adaptativo do Android
 ext-icons:
-	@echo "$(YELLOW)🎨 Gerando ícones da extensão...$(NC)"
-	@if [ -f "chrome-extension/icons/create-icons.sh" ]; then \
-		cd chrome-extension/icons && bash create-icons.sh; \
-		echo "$(GREEN)✅ Ícones da extensão gerados!$(NC)"; \
-	else \
-		echo "$(RED)❌ Script de ícones não encontrado$(NC)"; \
-	fi
+	@echo "$(YELLOW)🎨 Gerando ícones...$(NC)"
+	@python3 scripts/brand_icon.py && echo "$(GREEN)✅ Ícones gerados!$(NC)"
 
 # Empacota extensão
 ext-pack:

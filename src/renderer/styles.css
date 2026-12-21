@@ -379,6 +379,15 @@ body {
     z-index: 1;
 }
 
+.logo-mark {
+    display: block;
+    width: 5.5rem;
+    height: 5.5rem;
+    margin: 0 auto 1.1rem;
+    border-radius: 1.35rem;
+    box-shadow: 0 10px 30px rgba(20, 18, 58, 0.35);
+}
+
 .logo h1 {
     font-size: 2.75rem;
     font-weight: 800;
@@ -660,14 +669,9 @@ textarea.input-field {
 }
 
 .logo-icon {
-    font-size: 1.4rem;
-    background: var(--accent-gradient);
-    color: var(--primary-contrast);
-    padding: 0.5rem;
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.6rem;
     box-shadow: var(--shadow-sm);
 }
 
