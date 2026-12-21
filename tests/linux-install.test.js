@@ -48,14 +48,14 @@ test('escolhe o primeiro terminal disponível, com o jeito certo de passar o com
   assert.strictEqual(li.findTerminal('x', () => false), null);
 });
 
-test('pkexec: ok, cancelado (126) e sem agente de senha (127, COSMIC)', { skip: process.platform !== 'linux' }, () => {
+test('pkexec: ok, cancelado (126) e sem agente de senha (127, COSMIC)', { skip: process.platform !== 'linux' }, async () => {
   const run = (status, stderr = '') => () => ({ status, stderr });
   // Só vale onde há pkexec no PATH (o módulo confere antes)
   const temPkexec = spawnSync('bash', ['-c', 'command -v pkexec']).status === 0;
   if (!temPkexec) return;
-  assert.strictEqual(li.installWithPkexec('/x.deb', run(0)).result, 'ok');
-  assert.strictEqual(li.installWithPkexec('/x.deb', run(126)).result, 'cancelled');
-  const r = li.installWithPkexec('/x.deb', run(127, 'Error executing command as another user: No authentication agent found.'));
+  assert.strictEqual((await li.installWithPkexec('/x.deb', run(0))).result, 'ok');
+  assert.strictEqual((await li.installWithPkexec('/x.deb', run(126))).result, 'cancelled');
+  const r = await li.installWithPkexec('/x.deb', run(127, 'Error executing command as another user: No authentication agent found.'));
   assert.strictEqual(r.result, 'no-agent');
   assert.match(r.detail, /No authentication agent/);
 });

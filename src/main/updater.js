@@ -102,7 +102,7 @@ function setupAutoUpdater() {
 
 /** Linux .deb: pkexec; sem agente de senha, terminal com sudo; sem terminal, o comando para copiar. */
 async function installDeb(debPath) {
-  const tentativa = linuxInstall.installWithPkexec(debPath);
+  const tentativa = await linuxInstall.installWithPkexec(debPath);
   if (tentativa.result === 'ok') {
     app.relaunch();
     app.exit(0);

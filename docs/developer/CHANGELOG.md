@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.2] - 2026-12-21
+
+### Fixed
+- Linux (.deb): the app no longer freezes when you click to update. The install (`pkexec dpkg -i`) ran synchronously on the main process, blocking the window while the password prompt was open.
+
 ## [2.8.1] - 2026-12-20
 
 ### Changed

@@ -16,7 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { spawn } = require('child_process');
 
 /** Instalado pelo .deb (e não AppImage/rpm/pasta solta)? */
 function isDebInstall(env = process.env, resourcesPath = process.resourcesPath) {
@@ -94,13 +94,31 @@ function findTerminal(script, has = hasCommand) {
  * Tenta com pkexec. Devolve 'ok', 'cancelled' (fechou a janela de senha) ou
  * 'no-agent' (sem agente de senha / não autorizado — vai para o terminal).
  */
-function installWithPkexec(debPath, run = spawnSync) {
+async function installWithPkexec(debPath, run = runAsync) {
   if (!hasCommand('pkexec')) return { result: 'no-agent', detail: 'pkexec não encontrado' };
-  const r = run('pkexec', ['--disable-internal-agent', 'dpkg', '-i', debPath], { encoding: 'utf8' });
+  // Assíncrono: com spawnSync a janela do app congelava enquanto a senha era pedida
+  const r = await run('pkexec', ['--disable-internal-agent', 'dpkg', '-i', debPath], { encoding: 'utf8' });
   if (r.error) return { result: 'no-agent', detail: r.error.message };
   if (r.status === 0) return { result: 'ok' };
   if (r.status === 126) return { result: 'cancelled' };
   return { result: 'no-agent', detail: String(r.stderr || '').trim() || `pkexec saiu com ${r.status}` };
+}
+
+/** spawn que resolve { status, stderr, error } sem travar o processo principal. */
+function runAsync(cmd, args) {
+  return new Promise((resolve) => {
+    let stderr = '';
+    let child;
+    try {
+      child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    } catch (error) {
+      resolve({ error });
+      return;
+    }
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.once('error', (error) => resolve({ error }));
+    child.once('close', (status) => resolve({ status, stderr }));
+  });
 }
 
 /** Abre o terminal; resolve true se ele subiu. */
