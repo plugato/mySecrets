@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.8.4] - 2026-12-21
+
+### Fixed
+- Linux: app icon in several sizes (16 to 1024 px) so the dock and the app menu show the new icon.
+
 ## [2.8.3] - 2026-12-21
 
 ### Changed

@@ -168,6 +168,9 @@ def main():
     for dens, px in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)):
         rounded_icon(px).save(os.path.join(RES, f'mipmap-{dens}', 'ic_launcher.png'), optimize=True)
         round_icon(px).save(os.path.join(RES, f'mipmap-{dens}', 'ic_launcher_round.png'), optimize=True)
+    os.makedirs(path('assets', 'icons'), exist_ok=True)  # Linux: um PNG por tamanho (dock e menu)
+    for px in (16, 24, 32, 48, 64, 128, 256, 512, 1024):
+        rounded_icon(px).save(path('assets', 'icons', f'{px}x{px}.png'), optimize=True)
     print('ok')
 
 
