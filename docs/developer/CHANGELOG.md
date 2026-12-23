@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-23
+
 ### Changed
 - Desktop: new three-column layout (navigation, entry list, details). The list uses the full window height, and each row has a quick-copy button and a dot when the password needs attention (weak, reused, old or leaked).
 - Desktop: entry details show the username first, copy buttons are aligned to the right, and passwords can be revealed.
