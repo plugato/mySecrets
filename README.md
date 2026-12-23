@@ -58,7 +58,7 @@
 - **Saúde das senhas**: reutilizadas, fracas e antigas
 - Gerador de senhas e limpeza automática da área de transferência
 - Bloqueio automático e bloqueio ao suspender o PC
-- Importa do **Bitwarden** e do **Proton Pass**
+- Importa do **Chrome** e de outros navegadores, **1Password**, **Bitwarden**, **LastPass**, **Dashlane**, **Proton Pass** e outros
 - Backup automático e restauração
 - 5 temas: escuro, claro, ocean, forest e sunset
 - Atualização automática pelo GitHub Releases
@@ -246,10 +246,15 @@ Depois, vincule a entrada MFA ao login do GitHub. O código passa a aparecer ao 
 | Origem | Formato |
 |---|---|
 | MySecrets | export `.json` |
-| Bitwarden | export `.json` (sem criptografia) |
+| Chrome, Edge, Brave, Opera, Firefox, Safari | `.csv` |
+| 1Password | `.1pux` ou `.csv` |
+| Bitwarden | `.json` ou `.csv` (sem criptografia) |
+| Dashlane | `.zip` ou `.csv` |
+| LastPass, NordPass, KeePass, KeePassXC, RoboForm | `.csv` |
+| Enpass | `.json` |
 | Proton Pass | `.zip`, `.json` ou `.csv` (sem criptografia) |
 
-Antes de importar, o app mostra uma prévia. Você pode pular as entradas duplicadas.
+Antes de importar, o app mostra uma prévia. Você pode pular as entradas repetidas (mesmo site ou título, usuário e senha). Depois, apague o arquivo exportado: nele as senhas estão sem proteção.
 
 ### 4. Parear a extensão Chrome
 

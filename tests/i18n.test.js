@@ -11,7 +11,7 @@ const FNS = new Set(['tr', 't', 'trAgente', 'trProton']);
 const ARQUIVOS = [
   'src/main.js', ...fs.readdirSync(path.join(ROOT, 'src/main')).map((f) => `src/main/${f}`),
   ...fs.readdirSync(path.join(ROOT, 'src/renderer/app')).map((f) => `src/renderer/app/${f}`),
-  'src/renderer/agent-write.js', 'src/renderer/proton-pass-import.js', 'src/renderer/a11y.js'
+  'src/renderer/agent-write.js', 'src/renderer/proton-pass-import.js', 'src/renderer/import-formats.js', 'src/renderer/a11y.js'
 ];
 
 function chavesDoCodigo() {

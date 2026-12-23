@@ -1,4 +1,4 @@
-// MySecrets (renderer) - Importação (MySecrets, Bitwarden, autenticadores).
+// MySecrets (renderer) - Importação (MySecrets, navegadores, outros gerenciadores, autenticadores).
 // Scripts clássicos carregados em ordem pelo index.html; compartilham o escopo global.
 
 // Funções de Importação
@@ -26,8 +26,8 @@ function handleFileSelect(event) {
     pendingImportEntries = null;
     confirmImportBtn.disabled = true;
 
-    if (!/\.(json|csv|zip)$/i.test(file.name)) {
-        alert(tr('Por favor, selecione um arquivo .json, .csv ou .zip.'));
+    if (!/\.(json|csv|zip|1pux)$/i.test(file.name)) {
+        alert(tr('Por favor, selecione um arquivo .csv, .json, .zip ou .1pux.'));
         return;
     }
 
@@ -62,29 +62,32 @@ function handleFileSelect(event) {
 
 /**
  * Lê o arquivo escolhido e devolve as entradas normalizadas (ou null, já tendo
- * avisado o usuário). .zip: export do Proton Pass; .csv: CSV do Proton Pass;
- * .json: MySecrets/autenticador, Bitwarden ou Proton Pass.
+ * avisado o usuário). .zip: Proton Pass ou Dashlane; .1pux: 1Password;
+ * .csv: navegadores e outros gerenciadores (ver import-formats.js);
+ * .json: MySecrets/autenticador, Bitwarden, Proton Pass ou Enpass.
  */
 async function readImportFile(file) {
     const nome = file.name.toLowerCase();
 
-    if (nome.endsWith('.zip')) {
-        const json = await extractTextFromZip(await file.arrayBuffer(), n => /(^|\/)data\.json$/i.test(n));
-        if (json == null) {
-            alert(tr('Nao encontrei o data.json dentro do ZIP. Use o export do Proton Pass sem criptografia.'));
-            return null;
-        }
-        return normalizeImportData(JSON.parse(json));
+    if (nome.endsWith('.zip') || nome.endsWith('.1pux')) {
+        const zip = await file.arrayBuffer();
+        const json = await extractTextFromZip(zip, n => /(^|\/)data\.json$/i.test(n));
+        if (json != null) return normalizeImportData(JSON.parse(json));
+
+        const entradas = await convertZipToMySecrets(pred => extractTextFromZip(zip, pred), generateId);
+        if (!entradas) alert(tr('ZIP não reconhecido. Use o export sem criptografia do Proton Pass, do 1Password (.1pux) ou do Dashlane.'));
+        return entradas;
     }
 
     const texto = await file.text();
 
     if (nome.endsWith('.csv')) {
-        if (!isProtonPassCsv(texto)) {
-            alert(tr('CSV nao reconhecido. Por enquanto so o CSV exportado pelo Proton Pass e suportado.'));
-            return null;
+        if (isProtonPassCsv(texto)) {
+            return convertProtonPassToMySecrets(protonPassCsvToJson(texto), generateId);
         }
-        return convertProtonPassToMySecrets(protonPassCsvToJson(texto), generateId);
+        const csv = convertCsvToMySecrets(texto, generateId);
+        if (!csv) alert(tr('CSV não reconhecido. A primeira linha precisa ter os nomes das colunas, como name, url, username e password.'));
+        return csv && csv.entries;
     }
 
     return normalizeImportData(JSON.parse(texto));
@@ -110,6 +113,9 @@ function normalizeImportData(parsed) {
         return convertProtonPassToMySecrets(parsed, generateId);
     }
 
+    if (isEnpassJson(parsed)) return convertEnpassToMySecrets(parsed, generateId);
+    if (isOnePuxJson(parsed)) return convertOnePuxToMySecrets(parsed, generateId);
+
     if (parsed && Array.isArray(parsed.items)) {
         if (parsed.encrypted === true) {
             alert(tr('Este export do Bitwarden esta criptografado. Exporte novamente sem criptografia (unencrypted).'));
@@ -118,7 +124,7 @@ function normalizeImportData(parsed) {
         return convertBitwardenToMySecrets(parsed);
     }
 
-    alert(tr('Formato de arquivo invalido. Esperado um array de entradas ou um export do Bitwarden ou do Proton Pass.'));
+    alert(tr('Formato de arquivo não reconhecido. Use um export sem criptografia de um dos programas da lista.'));
     return null;
 }
 
@@ -417,15 +423,8 @@ async function handleImportEntries() {
     if (!validEntries) return;
 
     try {
-        let entriesToImport = validEntries;
-        
-        // Filtrar duplicatas se a opção estiver marcada
-        if (skipDuplicates.checked) {
-            const existingTitles = new Set(currentData.map(entry => entry.title.toLowerCase()));
-            entriesToImport = validEntries.filter(entry => 
-                !existingTitles.has(entry.title.toLowerCase())
-            );
-        }
+        const { entries: entriesToImport, skipped } =
+            prepareImport(validEntries, currentData, skipDuplicates.checked, generateId);
         
         if (entriesToImport.length === 0) {
             alert(tr('Nenhuma entrada nova para importar (todas já existem).'));
@@ -457,7 +456,9 @@ async function handleImportEntries() {
 
             // Fechar modal e mostrar sucesso
             closeModals();
-            alert(tr("{0} entradas importadas com sucesso!", { 0: entriesToImport.length }));
+            alert(tr("{0} entradas importadas com sucesso!", { 0: entriesToImport.length }) +
+                (skipped ? '\n' + tr('Repetidas puladas: {0}', { 0: skipped }) : '') +
+                '\n\n' + tr('Apague agora o arquivo exportado: nele as senhas estão sem proteção.'));
 
             // Se não havia entradas antes, remover mensagem de boas-vindas
             if (currentData.length === entriesToImport.length) {

@@ -528,11 +528,20 @@
             </div>
             <div class="modal-body">
                 <div class="import-content">
-                    <p>Importe de um export do MySecrets, Bitwarden (.json) ou Proton Pass (.zip, .json ou .csv, sem criptografia):</p>
+                    <p>Exporte as senhas no outro programa, sem criptografia, e escolha o arquivo aqui:</p>
+                    <ul class="import-sources">
+                        <li><strong>Chrome, Edge, Brave, Opera, Firefox, Safari</strong>: .csv</li>
+                        <li><strong>1Password</strong>: .1pux ou .csv</li>
+                        <li><strong>Bitwarden</strong>: .json ou .csv</li>
+                        <li><strong>Proton Pass</strong>: .zip, .json ou .csv</li>
+                        <li><strong>Dashlane</strong>: .zip ou .csv</li>
+                        <li><strong>LastPass, NordPass, KeePass, KeePassXC, RoboForm</strong>: .csv</li>
+                        <li><strong>Enpass, MySecrets</strong>: .json</li>
+                    </ul>
                     
                     <div class="import-section">
                         <label for="import-file-input">Selecionar arquivo:</label>
-                        <input type="file" id="import-file-input" accept=".json,.csv,.zip" class="file-input">
+                        <input type="file" id="import-file-input" accept=".csv,.json,.zip,.1pux" class="file-input">
                         <div class="file-info" id="file-info" style="display: none;"></div>
                     </div>
                     
@@ -544,7 +553,7 @@
                     <div class="import-options">
                         <label>
                             <input type="checkbox" id="skip-duplicates" checked>
-                            Pular entradas duplicadas (baseado no título)
+                            Pular entradas repetidas (mesmo site ou título, usuário e senha)
                         </label>
                     </div>
                 </div>
@@ -979,6 +988,7 @@
     <script src="jsQR.js"></script>
     <script src="card-utils.js"></script>
     <script src="proton-pass-import.js"></script>
+    <script src="import-formats.js"></script>
     <script src="agent-write.js"></script>
     <script src="i18n.js"></script>
     <script src="a11y.js"></script>

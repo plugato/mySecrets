@@ -43,6 +43,34 @@ test('dados do cofre nunca viram HTML (lista, MFA, detalhes, importação)', asy
   assert.strictEqual(injetados, 0);
 });
 
+test('importa o CSV do Chrome pela tela: prévia, repetidas puladas e gravação', async () => {
+  const r = await app.evaluate(`(async () => {
+    const antes = { data: currentData, alert: window.alert, persist: persistData };
+    const avisos = [];
+    window.alert = (m) => avisos.push(m);
+    persistData = async () => ({ success: true });
+    currentData = [{ id: 'x', type: 'login', title: 'a.com', url: 'https://a.com', username: 'ana', password: 'p', tags: [] }];
+    try {
+      openImportModal();
+      const csv = 'name,url,username,password,note\\na.com,https://a.com/,ana,p,\\na.com,https://a.com/,bia,p2,\\n';
+      const dt = new DataTransfer();
+      dt.items.add(new File([csv], 'Chrome Passwords.csv'));
+      importFileInput.files = dt.files;
+      importFileInput.dispatchEvent(new Event('change'));
+      for (let i = 0; i < 50 && confirmImportBtn.disabled; i++) await new Promise((ok) => setTimeout(ok, 20));
+      const previa = document.querySelectorAll('.import-entry-item').length;
+      await handleImportEntries();
+      return { previa, avisos, contas: currentData.map((e) => e.username + ':' + e.password) };
+    } finally {
+      currentData = antes.data; window.alert = antes.alert; persistData = antes.persist;
+      closeModals(); updateEntryCounts(); renderTagsSidebar(); handleSearch();
+    }
+  })()`);
+  assert.strictEqual(r.previa, 2);
+  assert.deepStrictEqual(r.contas, ['ana:p', 'bia:p2']);
+  assert.match(r.avisos.join(), /1 entradas importadas[^]*puladas: 1[^]*Apague/);
+});
+
 test('salvar com a tela desatualizada (o sync gravou por baixo) mescla em vez de apagar', async () => {
   assert.strictEqual((await api(`window.electronAPI.saveData([{id:'a',type:'note',title:'A',updatedAt:'${T(1)}'}], '${PW}', {autoBackup:false})`)).success, true);
   assert.strictEqual((await api(`window.electronAPI.loadData('${PW}')`)).data.length, 1);
@@ -504,7 +532,7 @@ test('idiomas: todo texto estático tem tradução; nenhuma tradução sobrando'
   const raiz = path.join(__dirname, '..', '..');
   const arquivos = ['src/main.js', ...fs.readdirSync(path.join(raiz, 'src/main')).map((f) => `src/main/${f}`),
     ...fs.readdirSync(path.join(raiz, 'src/renderer/app')).map((f) => `src/renderer/app/${f}`),
-    'src/renderer/agent-write.js', 'src/renderer/proton-pass-import.js', 'src/renderer/a11y.js'];
+    'src/renderer/agent-write.js', 'src/renderer/proton-pass-import.js', 'src/renderer/import-formats.js', 'src/renderer/a11y.js'];
   for (const f of arquivos) {
     const ast = espree.parse(fs.readFileSync(path.join(raiz, f), 'utf8'), { ecmaVersion: 2023, sourceType: 'script' });
     (function walk(n) {

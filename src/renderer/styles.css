@@ -2418,6 +2418,14 @@ input[type="checkbox"] {
     padding: 0.25rem 0;
 }
 
+.import-sources {
+    margin: 0.5rem 0 1rem;
+    padding-left: 1.25rem;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
 .import-section {
     margin-bottom: 1.25rem;
 }
