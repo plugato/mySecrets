@@ -13,7 +13,8 @@ function listen(server) {
 }
 
 // App falso: pareamento + JSON-RPC das ferramentas que a extensão usa
-function fakeApp(log) {
+// estado.bloqueado: responde como o cofre bloqueado
+function fakeApp(log, estado = {}) {
   return http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -31,7 +32,11 @@ function fakeApp(log) {
       const msg = JSON.parse(body || '{}');
       const { name, arguments: args } = msg.params || {};
       let data;
-      if (name === 'vault_status') data = { accessible: true };
+      if (estado.bloqueado && name !== 'vault_status') {
+        res.writeHead(200, cors);
+        return res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: '{"error":"Cofre bloqueado","locked":true}' }] } }));
+      }
+      if (name === 'vault_status') data = { accessible: !estado.bloqueado };
       else if (name === 'match_url') data = { count: 1, results: [{ id: 'e1', type: 'login', title: 'Site de teste', username: 'eu@exemplo.com', url: args.url }] };
       else if (name === 'get_credentials') data = { id: 'e1', title: 'Site de teste', username: 'eu@exemplo.com', password: 's3nh4-da-extensao', url: 'http://127.0.0.1/' };
       else return (res.writeHead(200, cors), res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: '{"error":"sem OTP"}' }] } })));

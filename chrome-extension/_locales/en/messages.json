@@ -289,5 +289,20 @@
   },
   "errOpenApp": {
     "message": "Could not open the app. Open MySecrets manually."
+  },
+  "errUnlockTimeout": {
+    "message": "MySecrets is still locked. Unlock the vault and try again."
+  },
+  "openMySecrets": {
+    "message": "Open MySecrets"
+  },
+  "unlockMySecrets": {
+    "message": "Unlock MySecrets"
+  },
+  "waitingUnlock": {
+    "message": "Waiting for MySecrets…"
+  },
+  "noSiteEntries": {
+    "message": "No logins for this site in MySecrets"
   }
 }

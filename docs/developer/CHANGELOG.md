@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Extension 1.10.0: with the app closed or the vault locked, the password field on login pages shows "Open MySecrets" / "Unlock MySecrets". One click opens the app, waits for the unlock (up to 4 minutes) and fills the login. The shortcut and the context menu do the same.
+
 ## [2.10.0] - 2026-12-23
 
 ### Added

@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 test('extensão no Firefox: pareia, mostra o botão e preenche o login', { skip: !firefoxPath() && 'Firefox não encontrado' }, async () => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mysecrets-ff-'));
   const log = [];
-  const app = fakeApp(log);
+  let app = fakeApp(log);
   const appPort = await listen(app);
   const site = loginSite();
   const sitePort = await listen(site);
@@ -63,6 +63,39 @@ test('extensão no Firefox: pareia, mostra o botão e preenche o login', { skip:
       await sleep(250);
     }
     assert.deepStrictEqual(valores, { u: USER, p: PASSWORD });
+
+    // App fechado: o botão oferece abrir, espera o desbloqueio e preenche
+    const esperar = async (expr, ok) => {
+      let v;
+      for (let i = 0; i < 60; i++) {
+        v = await avaliar(expr);
+        if (ok(v)) break;
+        await sleep(250);
+      }
+      return v;
+    };
+    const BOTAO = "document.getElementById('mysecrets-autofill-button')?.textContent?.trim() || ''";
+    app.close();
+    app.closeAllConnections();
+    await bidi.send('browsingContext.navigate', { context: ctx, url: `http://127.0.0.1:${sitePort}/login`, wait: 'complete' });
+    assert.strictEqual(await esperar(BOTAO, Boolean), 'Open MySecrets');
+    await avaliar("document.getElementById('mysecrets-autofill-button').click()");
+    await sleep(500);
+    assert.strictEqual(await avaliar(BOTAO), 'Open MySecrets', 'clique feito pela página não chama o app');
+
+    const pos = JSON.parse(await avaliar("(() => { const r = document.getElementById('mysecrets-autofill-button').getBoundingClientRect(); return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }); })()"));
+    await bidi.send('input.performActions', { context: ctx, actions: [{ type: 'pointer', id: 'mouse', actions: [
+      { type: 'pointerMove', ...pos }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] });
+    assert.strictEqual(await esperar(BOTAO, (t) => t.startsWith('Waiting')), 'Waiting for MySecrets…');
+
+    const estado = { bloqueado: true };
+    app = fakeApp(log, estado);
+    await new Promise((r) => app.listen(appPort, '127.0.0.1', r));
+    await sleep(2500);
+    assert.strictEqual(await avaliar("document.getElementById('pass').value"), '', 'bloqueado: nada preenchido');
+    estado.bloqueado = false;
+    assert.strictEqual(await esperar("document.getElementById('pass').value", Boolean), PASSWORD);
+    assert.strictEqual((await bidi.send('browsingContext.getTree', {})).contexts.length, 1, 'a aba do link foi fechada');
   } finally {
     if (bidi) { try { await bidi.send('session.end'); } catch (_) { /* fechando */ } bidi.ws.close(); }
     ff.kill();

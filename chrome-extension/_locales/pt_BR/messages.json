@@ -107,6 +107,9 @@
   "errUnknownMessage": {
     "message": "Tipo de mensagem desconhecido"
   },
+  "errUnlockTimeout": {
+    "message": "O MySecrets continua bloqueado. Desbloqueie o cofre e tente de novo."
+  },
   "errVault": {
     "message": "Erro no cofre"
   },
@@ -185,6 +188,9 @@
   "noEntriesForSite": {
     "message": "Nenhuma entrada para este site"
   },
+  "noSiteEntries": {
+    "message": "Nenhum login deste site no MySecrets"
+  },
   "noUsername": {
     "message": "Sem usuário"
   },
@@ -208,6 +214,9 @@
   },
   "openApp": {
     "message": "Abrir o app"
+  },
+  "openMySecrets": {
+    "message": "Abrir MySecrets"
   },
   "openingApp": {
     "message": "Abrindo o app…"
@@ -281,8 +290,14 @@
   "tabNoSite": {
     "message": "Aba sem site"
   },
+  "unlockMySecrets": {
+    "message": "Desbloquear MySecrets"
+  },
   "usePairingCode": {
     "message": "Usar código de pareamento"
+  },
+  "waitingUnlock": {
+    "message": "Aguardando o MySecrets…"
   },
   "zeroEntries": {
     "message": "0 entradas"

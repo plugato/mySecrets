@@ -443,9 +443,67 @@ function showNotification(message, type = 'info') {
 }
 
 /**
- * Mostra botão de autofill quando detecta formulário
+ * Procura logins do site e mostra o botão no campo. Com o app fechado ou o
+ * cofre bloqueado, o botão oferece abrir o app.
  */
+let waitingUnlock = false;
+function checkEntries() {
+  sendToBackground({ type: 'find_entries_for_url', url: window.location.href }, (response) => {
+    if (waitingUnlock || !response) return;
+    if (response.success) {
+      if (response.entries.length > 0) showAutofillButton(response.entries.length);
+    } else if (response.appClosed || response.locked) {
+      showUnlockButton(response.appClosed);
+    }
+  });
+}
+
 function showAutofillButton(count) {
+  showFieldButton(count === 1 ? msg('oneEntry', '1 entrada') : msg('nEntries', '$1 entradas', count), () => {
+    // Solicita autofill ao background script
+    sendToBackground({
+      type: 'find_entries_for_url',
+      url: window.location.href
+    }, (response) => {
+      if (response?.success) chooseEntry(response.entries);
+      // O app foi fechado ou bloqueado depois que a página abriu
+      else if (response?.appClosed || response?.locked) showUnlockButton(response.appClosed);
+    });
+  });
+}
+
+function chooseEntry(entries) {
+  if (entries.length === 1) requestFill(entries[0].id);
+  else if (entries.length > 1) showEntrySelector(entries);
+}
+
+function showUnlockButton(appClosed) {
+  const rotulo = appClosed ? msg('openMySecrets', 'Abrir MySecrets') : msg('unlockMySecrets', 'Desbloquear MySecrets');
+  showFieldButton(rotulo, (e) => {
+    // Só clique de verdade: a página não pode chamar o app sozinha
+    if (!e.isTrusted || waitingUnlock) return;
+    waitingUnlock = true;
+    showFieldButton(msg('waitingUnlock', 'Aguardando o MySecrets…'), () => {});
+    sendToBackground({ type: 'unlock_and_find' }, (response) => {
+      waitingUnlock = false;
+      document.getElementById('mysecrets-autofill-button')?.remove();
+      if (!response?.success) {
+        showUnlockButton(appClosed);
+        showNotification(response?.error || msg('appUnavailable', 'app indisponível'), 'error');
+      } else if (response.entries.length === 0) {
+        showNotification(msg('noSiteEntries', 'Nenhum login deste site no MySecrets'), 'info');
+      } else {
+        showAutofillButton(response.entries.length);
+        chooseEntry(response.entries);
+      }
+    });
+  });
+}
+
+/**
+ * Botão dentro do campo de senha (ou do código 2FA)
+ */
+function showFieldButton(label, onClick) {
   // Remove botão anterior se existir
   const existing = document.getElementById('mysecrets-autofill-button');
   if (existing) {
@@ -470,7 +528,7 @@ function showAutofillButton(count) {
   escudo.setAttribute('d', 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z');
   svg.appendChild(escudo);
   const rotulo = document.createElement('span');
-  rotulo.textContent = count === 1 ? msg('oneEntry', '1 entrada') : msg('nEntries', '$1 entradas', count);
+  rotulo.textContent = label;
   button.append(svg, rotulo);
   
   button.style.cssText = `
@@ -498,21 +556,7 @@ function showAutofillButton(count) {
   button.onclick = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    
-    // Solicita autofill ao background script
-    sendToBackground({ 
-      type: 'find_entries_for_url',
-      url: window.location.href
-    }, (response) => {
-      if (response.success && response.entries.length > 0) {
-        if (response.entries.length === 1) {
-          requestFill(response.entries[0].id);
-        } else {
-          // Abre popup para escolher
-          showEntrySelector(response.entries);
-        }
-      }
-    });
+    onClick(e);
   };
   
   document.body.appendChild(button);
@@ -854,15 +898,7 @@ function detectOnLoad() {
   if (findLoginForm() || findMfaField()) {
     debug('Formulário de login detectado');
     
-    // Notifica background script
-    sendToBackground({
-      type: 'find_entries_for_url',
-      url: window.location.href
-    }, (response) => {
-      if (response?.success && response.entries.length > 0) {
-        showAutofillButton(response.entries.length);
-      }
-    });
+    checkEntries();
   }
 }
 
@@ -898,14 +934,7 @@ const observer = new MutationObserver(() => {
       debug('Novo formulário detectado via MutationObserver');
       lastFormFound = true;
       
-      sendToBackground({
-        type: 'find_entries_for_url',
-        url: window.location.href
-      }, (response) => {
-        if (response?.success && response.entries.length > 0) {
-          showAutofillButton(response.entries.length);
-        }
-      });
+      checkEntries();
     } else if (!hasForm && lastFormFound) {
       // Formulário foi removido
       lastFormFound = false;

@@ -326,3 +326,73 @@ test('cartão digitado: já no cofre, número inválido ou página http não per
   assert.ok(!env.sent.some((s) => s.msg.type === 'show_card_save'));
   assert.ok(!env.rpcCalls.some((c) => c.name === 'mysecrets/card_save'));
 });
+
+// App fechado/bloqueado: `estado` controla o que o app simulado responde e
+// `aoAbrir` roda quando a extensão abre o link mysecrets://open.
+function setupFechado(estado, aoAbrir) {
+  const env = setup();
+  const abertas = [];
+  const fechadas = [];
+  const fetchAberto = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (estado.fechado) throw new TypeError('Failed to fetch');
+    if (estado.bloqueado) {
+      const { id, params } = JSON.parse(init.body);
+      const data = params.name === 'vault_status' ? { accessible: false } : { error: 'Cofre bloqueado', locked: true };
+      return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id, result: { isError: !!data.error, content: [{ type: 'text', text: JSON.stringify(data) }] } }) };
+    }
+    return fetchAberto(url, init);
+  };
+  globalThis.chrome.tabs.create = async (o) => {
+    abertas.push(o);
+    env.tabs.set(99, { id: 99, url: o.url, active: true });
+    aoAbrir();
+    return { id: 99 };
+  };
+  globalThis.chrome.tabs.remove = async (id) => { fechadas.push(id); env.tabs.delete(id); };
+  globalThis.chrome.tabs.update = async () => {};
+  return { ...env, abertas, fechadas };
+}
+const PAGINA_GH = { tab: { id: 1, url: 'https://github.com/login' }, frameId: 0 };
+
+test('app fechado: a página sabe, o botão abre o app, espera o desbloqueio e recebe os logins', async () => {
+  const estado = { fechado: true };
+  const env = setupFechado(estado, () => {
+    estado.fechado = false;
+    estado.bloqueado = true;
+    setTimeout(() => { estado.bloqueado = false; }, 1500);
+  });
+  await loadBackground();
+  const antes = await ask(env.listeners, { type: 'find_entries_for_url', url: 'https://github.com/login' }, PAGINA_GH);
+  assert.strictEqual(antes.success, false);
+  assert.strictEqual(antes.appClosed, true);
+  assert.strictEqual(env.abertas.length, 0, 'só consultar não abre o app');
+
+  // URL da mensagem é ignorada: vale a da aba
+  const res = await ask(env.listeners, { type: 'unlock_and_find', url: 'https://gitlab.com' }, PAGINA_GH);
+  assert.strictEqual(res.success, true, res.error);
+  assert.deepStrictEqual(res.entries.map((e) => e.id), ['gh']);
+  assert.deepStrictEqual(env.abertas.map((a) => a.url), ['mysecrets://open']);
+  assert.deepStrictEqual(env.fechadas, [99], 'a aba do link é fechada');
+});
+
+test('cofre bloqueado: o atalho chama o app e preenche depois do desbloqueio', async () => {
+  const estado = { bloqueado: true };
+  const env = setupFechado(estado, () => { estado.bloqueado = false; });
+  await loadBackground();
+  const antes = await ask(env.listeners, { type: 'find_entries_for_url', url: 'https://github.com/login' }, PAGINA_GH);
+  assert.strictEqual(antes.locked, true);
+  assert.strictEqual(antes.appClosed, false);
+  await env.listeners.command('autofill');
+  assert.strictEqual(env.abertas.length, 1);
+  assert.strictEqual(env.sent[0].msg.entry.password, 'senha-gh');
+});
+
+test('app fechado: iframe ou extensão desconectada não abrem o app', async () => {
+  const env = setupFechado({ fechado: true }, () => {});
+  await loadBackground();
+  assert.strictEqual((await ask(env.listeners, { type: 'unlock_and_find' }, { ...PAGINA_GH, frameId: 3 })).success, false);
+  await globalThis.chrome.storage.local.remove('mysecrets_conn');
+  assert.strictEqual((await ask(env.listeners, { type: 'unlock_and_find' }, PAGINA_GH)).success, false);
+  assert.strictEqual(env.abertas.length, 0);
+});

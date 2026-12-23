@@ -105,6 +105,58 @@ async function openApp() {
     : { success: false, error: msg('errOpenApp', 'Não foi possível abrir o app. Abra o MySecrets manualmente.') };
 }
 
+// Pedido de login numa página com o app fechado ou o cofre bloqueado: chama o
+// app pelo mesmo link e espera o usuário desbloquear. Só depois de um gesto do
+// usuário (botão no campo, atalho ou menu). O limite total fica abaixo dos 5
+// minutos que o navegador dá a um service worker para responder.
+const OPEN_WAIT = 40 * 1000;
+const UNLOCK_WAIT = 4 * 60 * 1000;
+
+async function openAndUnlock(tab) {
+  let st = await status();
+  if (st.unlocked) return;
+  if (!st.paired) throw new Error(msg('errNotPaired', 'Extensão não pareada com o app'));
+
+  const wasClosed = st.appClosed;
+  let link = null;
+  // Fecha a aba do link e volta à página, se o usuário não foi para outra aba
+  const closeLink = async () => {
+    if (!link) return;
+    const { id } = link;
+    link = null;
+    const now = await chrome.tabs.get(id).catch(() => null);
+    if (!now) return;
+    if (now.active) await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+    await chrome.tabs.remove(id).catch(() => {});
+  };
+
+  const start = Date.now();
+  let repaired = false;
+  try {
+    link = await chrome.tabs.create({ url: APP_LINK, active: true, openerTabId: tab.id });
+    while (Date.now() - start < UNLOCK_WAIT) {
+      await new Promise((r) => setTimeout(r, 1000));
+      st = await status();
+      if (st.unlocked) return;
+      if (st.appClosed) {
+        if (Date.now() - start > OPEN_WAIT) throw new Error(msg('errOpenApp', 'Não foi possível abrir o app. Abra o MySecrets manualmente.'));
+        continue;
+      }
+      // App no ar: a aba do link já cumpriu o papel
+      if (wasClosed) await closeLink();
+      if (st.badToken) {
+        if (repaired) throw new Error(st.error);
+        repaired = true;
+        const pairError = await ensurePaired();
+        if (pairError) throw new Error(pairError);
+      }
+    }
+    throw new Error(msg('errUnlockTimeout', 'O MySecrets continua bloqueado. Desbloqueie o cofre e tente de novo.'));
+  } finally {
+    await closeLink();
+  }
+}
+
 // ===== Chamada ao cofre =====
 
 async function postJsonRpc(method, params) {
@@ -238,7 +290,8 @@ async function fillTab(tabId, id, expectedUrl) {
 }
 
 async function fillFirstMatch(tab) {
-  if (!tab || !tab.url) return;
+  if (!tab || !tab.url || !displayHost(tab.url)) return;
+  await openAndUnlock(tab);
   const matches = await entriesForUrl(tab.url);
   if (matches.length) await fillTab(tab.id, matches[0].id, tab.url);
 }
@@ -562,6 +615,14 @@ const handlers = {
     }
   },
   open_app: () => openApp(),
+  // Botão no campo de senha: abre/desbloqueia o app e devolve os logins do site.
+  // A URL é a da aba, nunca um valor da mensagem.
+  unlock_and_find: async (_m, sender) => {
+    if (!sender.tab || sender.frameId !== 0) throw new Error('Só no frame principal');
+    await openAndUnlock(sender.tab);
+    const tab = await chrome.tabs.get(sender.tab.id);
+    return { entries: await entriesForUrl(tab.url) };
+  },
   pair: (msg) => pair(msg.code),
   unpair: () => unpair().then(() => ({ success: true })),
   find_entries_for_url: async (msg) => ({ entries: await entriesForUrl(msg.url) }),
@@ -610,7 +671,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   handler(message, sender)
     .then((result) => sendResponse({ success: true, ...result }))
-    .catch((err) => sendResponse({ success: false, error: err.message, locked: !!err.locked, name: err.domName }));
+    .catch((err) => sendResponse({ success: false, error: err.message, locked: !!err.locked, appClosed: !!err.appClosed, name: err.domName }));
   return true; // resposta assíncrona
 });
 

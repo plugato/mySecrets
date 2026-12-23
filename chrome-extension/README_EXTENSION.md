@@ -62,6 +62,12 @@ conectar.
 - Clique direito num campo → *Preencher com MySecrets*
 - `Ctrl+Shift+L`: desconecta a extensão do app
 
+**App fechado ou bloqueado:** o campo de senha mostra **Abrir MySecrets** (ou
+**Desbloquear MySecrets**). Clique, permita que o navegador abra o app e
+desbloqueie o cofre: a extensão volta à página e preenche o login (com mais de
+um, pergunta qual). O atalho e o clique direito fazem o mesmo. A espera termina
+em 4 minutos.
+
 O código 2FA é buscado no momento do preenchimento, então nunca vai expirado.
 
 ## Correspondência de site
