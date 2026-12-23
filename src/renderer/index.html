@@ -2,14 +2,10 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MySecrets - Gerenciador de Senhas e MFA</title>
     <link rel="stylesheet" href="styles.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
 </head>
 <body data-theme="light">
     <!-- Tela de Login/Setup -->
@@ -62,86 +58,11 @@
 
     <!-- Tela Principal -->
     <div id="main-screen" class="screen" style="display: none;">
-        <div class="header">
-            <div class="header-left">
+        <div class="main-content">
+            <nav class="sidebar" aria-label="Categorias">
                 <div class="logo-section">
                     <img class="logo-icon" src="logo.svg" alt="">
                     <h1>MySecrets</h1>
-                </div>
-            </div>
-            <div class="header-center">
-                <div class="search-container">
-                    <span class="material-symbols-outlined search-icon">search</span>
-                    <input type="text" id="search-input" placeholder="Pesquisar entradas..." class="search-input">
-                    <button id="clear-search" class="clear-search-btn" style="display: none;">
-                        <span class="material-symbols-outlined">close</span>
-                    </button>
-                </div>
-            </div>
-            <div class="header-right">
-                <div class="header-actions">
-                    <div class="theme-switcher">
-                        <button id="theme-toggle" class="btn btn-icon" title="Trocar tema">
-                            <span class="material-symbols-outlined theme-icon">palette</span>
-                        </button>
-                        <div id="theme-menu" class="theme-menu">
-                            <div class="theme-menu-title">Tema</div>
-                            <button class="theme-option" data-theme-value="light">
-                                <span class="theme-swatch"></span>
-                                <span>Claro</span>
-                                <span class="material-symbols-outlined theme-check">check</span>
-                            </button>
-                            <button class="theme-option" data-theme-value="dark">
-                                <span class="theme-swatch"></span>
-                                <span>Escuro</span>
-                                <span class="material-symbols-outlined theme-check">check</span>
-                            </button>
-                            <button class="theme-option" data-theme-value="ocean">
-                                <span class="theme-swatch"></span>
-                                <span>Oceano</span>
-                                <span class="material-symbols-outlined theme-check">check</span>
-                            </button>
-                            <button class="theme-option" data-theme-value="forest">
-                                <span class="theme-swatch"></span>
-                                <span>Floresta</span>
-                                <span class="material-symbols-outlined theme-check">check</span>
-                            </button>
-                            <button class="theme-option" data-theme-value="sunset">
-                                <span class="theme-swatch"></span>
-                                <span>Pôr do Sol</span>
-                                <span class="material-symbols-outlined theme-check">check</span>
-                            </button>
-                        </div>
-                    </div>
-                    <button id="import-entries-btn" class="btn btn-secondary">
-                        <span class="material-symbols-outlined">upload</span>
-                        <span>Importar</span>
-                    </button>
-                    <button id="add-entry-btn" class="btn btn-primary">
-                        <span class="material-symbols-outlined">add</span>
-                        <span>Adicionar</span>
-                    </button>
-                    <button id="mcp-btn" class="btn btn-secondary" title="Servidor MCP (assistentes de IA)">
-                        <span class="material-symbols-outlined">smart_toy</span>
-                        <span>MCP</span>
-                        <span id="mcp-status-dot" class="mcp-status-dot"></span>
-                    </button>
-                    <button id="settings-btn" class="btn btn-icon" title="Configurações">
-                        <span class="material-symbols-outlined">settings</span>
-                    </button>
-                    <button id="lock-btn" class="btn btn-secondary">
-                        <span class="material-symbols-outlined">lock</span>
-                        <span>Bloquear</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div class="main-content">
-            <div class="sidebar">
-                <div class="sidebar-header">
-                    <h3>Categorias</h3>
-                    <div class="entries-count" id="entries-count">0 entradas</div>
                 </div>
                 <div class="filter-buttons">
                     <button class="filter-btn active" data-type="all">
@@ -196,26 +117,84 @@
                         <span class="count" id="count-trash">0</span>
                     </button>
                 </div>
+                <div class="nav-footer">
+                    <button id="mcp-btn" class="nav-item" title="Servidor MCP (assistentes de IA)">
+                        <span class="material-symbols-outlined">smart_toy</span>
+                        <span class="nav-label">Servidor MCP</span>
+                        <span id="mcp-status-dot" class="mcp-status-dot"></span>
+                    </button>
+                    <div class="nav-tools">
+                        <button id="settings-btn" class="nav-icon" title="Configurações">
+                            <span class="material-symbols-outlined">settings</span>
+                        </button>
+                        <div class="theme-switcher">
+                        <button id="theme-toggle" class="nav-icon" title="Trocar tema">
+                            <span class="material-symbols-outlined theme-icon">palette</span>
+                        </button>
+                        <div id="theme-menu" class="theme-menu">
+                            <div class="theme-menu-title">Tema</div>
+                            <button class="theme-option" data-theme-value="light">
+                                <span class="theme-swatch"></span>
+                                <span>Claro</span>
+                                <span class="material-symbols-outlined theme-check">check</span>
+                            </button>
+                            <button class="theme-option" data-theme-value="dark">
+                                <span class="theme-swatch"></span>
+                                <span>Escuro</span>
+                                <span class="material-symbols-outlined theme-check">check</span>
+                            </button>
+                            <button class="theme-option" data-theme-value="ocean">
+                                <span class="theme-swatch"></span>
+                                <span>Oceano</span>
+                                <span class="material-symbols-outlined theme-check">check</span>
+                            </button>
+                            <button class="theme-option" data-theme-value="forest">
+                                <span class="theme-swatch"></span>
+                                <span>Floresta</span>
+                                <span class="material-symbols-outlined theme-check">check</span>
+                            </button>
+                            <button class="theme-option" data-theme-value="sunset">
+                                <span class="theme-swatch"></span>
+                                <span>Pôr do Sol</span>
+                                <span class="material-symbols-outlined theme-check">check</span>
+                            </button>
+                        </div>
+                    </div>
+                        <button id="lock-btn" class="nav-icon" title="Bloquear o cofre">
+                            <span class="material-symbols-outlined">lock</span>
+                        </button>
+                    </div>
+                </div>
+            </nav>
+
+            <section class="entries-section" aria-label="Entradas">
+                <div class="list-bar">
+                    <div class="search-container">
+                        <span class="material-symbols-outlined search-icon">search</span>
+                        <input type="text" id="search-input" placeholder="Pesquisar entradas..." class="search-input">
+                        <button id="clear-search" class="clear-search-btn" title="Limpar pesquisa" style="display: none;">
+                            <span class="material-symbols-outlined">close</span>
+                        </button>
+                    </div>
+                    <button id="add-entry-btn" class="btn btn-primary list-add" title="Adicionar entrada">
+                        <span class="material-symbols-outlined">add</span>
+                    </button>
+                </div>
                 <div class="sidebar-tags" id="sidebar-tags" style="display: none;">
-                    <h4>Tags</h4>
                     <div id="tags-list" class="tags-list"></div>
                 </div>
-                <div class="entries-section">
-                    <div class="entries-header">
-                        <h4>Entradas</h4>
-                        <div class="sort-options">
-                            <select id="sort-select" aria-label="Ordenar entradas" class="sort-select">
+                <div class="entries-header">
+                    <div class="entries-count" id="entries-count">0 entradas</div>
+                    <select id="sort-select" aria-label="Ordenar entradas" class="sort-select">
                                 <option value="title">Título A-Z</option>
                                 <option value="title-desc">Título Z-A</option>
                                 <option value="date-new">Mais recente</option>
                                 <option value="date-old">Mais antigo</option>
                                 <option value="type">Por tipo</option>
                             </select>
-                        </div>
-                    </div>
-                    <div id="entries-list" class="entries-list"></div>
                 </div>
-            </div>
+                <div id="entries-list" class="entries-list"></div>
+            </section>
 
             <div class="content">
                 <div id="welcome-message" class="welcome-message">
@@ -232,6 +211,21 @@
                     </div>
                 </div>
                 
+                <div id="select-hint" class="select-hint" style="display: none;">
+                    <img class="select-hint-logo" src="logo.svg" alt="">
+                    <h2>Escolha uma entrada</h2>
+                    <p>Os detalhes aparecem aqui.</p>
+                    <button id="select-hint-health" class="select-hint-health" style="display: none;">
+                        <span class="material-symbols-outlined">warning</span>
+                        <span id="select-hint-health-text"></span>
+                    </button>
+                    <div class="shortcuts-list">
+                        <div class="shortcut-row"><kbd>Ctrl</kbd>+<kbd>F</kbd><span>Focar a pesquisa</span></div>
+                        <div class="shortcut-row"><kbd>Ctrl</kbd>+<kbd>N</kbd><span>Nova entrada</span></div>
+                        <div class="shortcut-row"><kbd>Ctrl</kbd>+<kbd>L</kbd><span>Bloquear o cofre</span></div>
+                    </div>
+                </div>
+
                 <div id="entry-details" class="entry-details" style="display: none;">
                     <!-- Conteúdo será inserido dinamicamente -->
                 </div>
@@ -583,15 +577,6 @@
                     Para isso o servidor precisa estar ligado.
                 </p>
 
-                <div class="mcp-audit">
-                    <div class="mcp-audit-header">
-                        <h4>Atividade recente</h4>
-                        <button id="mcp-audit-clear" class="btn btn-secondary">Limpar</button>
-                    </div>
-                    <small>Quem leu o quê pelo servidor local (agentes e extensão). Não guarda senhas nem conteúdo.</small>
-                    <ul id="mcp-audit-list" class="mcp-audit-list"></ul>
-                </div>
-
                 <div class="mcp-status-panel">
                     <div class="mcp-status-row">
                         <span class="mcp-status-badge" id="mcp-badge">Parado</span>
@@ -673,13 +658,22 @@
                     <span class="material-symbols-outlined">shield</span>
                     O servidor escuta apenas em 127.0.0.1 e exige o token acima. Não compartilhe o token.
                 </p>
+                <div class="mcp-audit">
+                    <div class="mcp-audit-header">
+                        <h4>Atividade recente</h4>
+                        <button id="mcp-audit-clear" class="btn btn-secondary">Limpar</button>
+                    </div>
+                    <small>Quem leu o quê pelo servidor local (agentes e extensão). Não guarda senhas nem conteúdo.</small>
+                    <ul id="mcp-audit-list" class="mcp-audit-list"></ul>
+                </div>
+
             </div>
         </div>
     </div>
 
     <!-- Modal de Configurações -->
     <div id="settings-modal" class="modal">
-        <div class="modal-content">
+        <div class="modal-content settings-content">
             <div class="modal-header">
                 <h2><span class="material-symbols-outlined" style="vertical-align:middle;">settings</span> Configurações</h2>
                 <button class="close-btn">&times;</button>
@@ -739,7 +733,7 @@
                 </div>
 
                 <div class="settings-section">
-                    <h3><span class="material-symbols-outlined">backup</span> Backup</h3>
+                    <h3><span class="material-symbols-outlined">backup</span> Backup e importação</h3>
 
                     <div class="form-group">
                         <label class="settings-checkbox">
@@ -760,6 +754,13 @@
                         </button>
                     </div>
                     <small>O backup é o próprio cofre criptografado — só abre com a senha mestra da época.</small>
+
+                    <div class="settings-actions">
+                        <button class="btn btn-secondary" id="import-entries-btn">
+                            <span class="material-symbols-outlined">upload</span>
+                            <span>Importar senhas de outro app</span>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="settings-section">

@@ -3,7 +3,36 @@
 
 // ===== Modal de Configurações =====
 
+/** Índice à esquerda das configurações: mostra uma seção por vez. */
+function setupSettingsNav() {
+    const corpo = document.querySelector('#settings-modal .modal-body');
+    const secoes = [...corpo.querySelectorAll('.settings-section')];
+    const nav = document.createElement('nav');
+    nav.className = 'settings-nav';
+    nav.setAttribute('aria-label', tr('Seções das configurações'));
+
+    const abrir = (i) => {
+        secoes.forEach((s, k) => s.classList.toggle('current', k === i));
+        [...nav.children].forEach((b, k) => {
+            if (k === i) b.setAttribute('aria-current', 'true');
+            else b.removeAttribute('aria-current');
+        });
+        corpo.scrollTop = 0;
+    };
+    secoes.forEach((secao, i) => {
+        const h3 = secao.querySelector('h3');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.append(h3.querySelector('.material-symbols-outlined').cloneNode(true), h3.lastChild.textContent.trim());
+        btn.addEventListener('click', () => abrir(i));
+        nav.appendChild(btn);
+    });
+    corpo.before(nav);
+    abrir(0);
+}
+
 function setupSettingsControls() {
+    setupSettingsNav();
     const settingsBtn = document.getElementById('settings-btn');
     const settingsModal = document.getElementById('settings-modal');
     if (!settingsBtn || !settingsModal) return;

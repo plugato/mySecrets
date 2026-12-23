@@ -24,7 +24,7 @@ test('gerador de senhas no preload real (sandbox)', async () => {
   assert.match(r.b, /^[A-Za-z0-9]{12}$/);
 });
 
-test('dados do cofre nunca viram HTML (lista, grade, MFA, detalhes, importação)', async () => {
+test('dados do cofre nunca viram HTML (lista, MFA, detalhes, importação)', async () => {
   const injetados = await app.evaluate(`(async () => {
     const P = '"><img src=x data-pwn=1><b data-pwn=1>';
     const evil = { id: 'id' + P, type: 'mfa' + P, title: 'T' + P, username: 'u' + P, url: 'https://x' + P,
@@ -32,7 +32,6 @@ test('dados do cofre nunca viram HTML (lista, grade, MFA, detalhes, importação
       mfaHash: 'sha1' + P, mfaCounter: '0' + P, tokenType: 'api' + P, token: 'tok', tags: [] };
     const host = document.createElement('div'); document.body.appendChild(host);
     host.appendChild(createEntryElement(evil));
-    host.appendChild(createGridCard(evil));
     host.appendChild(createMFARow({ ...evil, mfaAlgorithm: 'hotp' }));
     showImportPreview([{ ...evil, type: 'login' }, { ...evil, type: 'token' }]);
     await renderEntryDetails({ ...evil, type: 'mfa', mfaAlgorithm: 'hotp' });
@@ -112,7 +111,7 @@ test('acessibilidade: modal prende o foco; axe sem violações WCAG A/AA nos 5 t
       document.body.setAttribute('data-theme', tema);
       renderEntries(); await renderEntryDetails(r.data[0]);
       // Espera as cores pararem de mudar (troca de tema) antes de medir
-      const amostra = () => [...document.querySelectorAll('body, h1, .sidebar-header h3, .entry-item p, .filter-btn.active span')]
+      const amostra = () => [...document.querySelectorAll('body, h1, .entry-item-title, .entry-item-sub, .filter-btn.active span')]
         .map((el) => getComputedStyle(el).color + getComputedStyle(el).backgroundColor).join('|');
       let anterior = '';
       for (let k = 0; k < 40; k++) {

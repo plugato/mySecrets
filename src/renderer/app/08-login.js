@@ -258,14 +258,6 @@ function showMainScreen() {
             .then((r) => { if (r && r.success) refreshMcpStatus(); })
             .catch(() => {});
     }
-
-    // Mostrar mensagem de boas-vindas se não houver entradas
-    if (activeData().length === 0) {
-        welcomeMessage.style.display = 'block';
-        entryDetails.style.display = 'none';
-        const gridView = document.getElementById('grid-view');
-        if (gridView) gridView.style.display = 'none';
-    }
 }
 
 /**
@@ -331,8 +323,7 @@ function lockApp() {
     entriesList.innerHTML = '';
     entryDetails.innerHTML = '';
     mfaCodesGrid.innerHTML = '';
-    const grid = document.getElementById('grid-view');
-    if (grid) grid.innerHTML = '';
+    document.getElementById('tags-list').innerHTML = '';
     const health = document.getElementById('health-overview');
     if (health) health.innerHTML = '';
 

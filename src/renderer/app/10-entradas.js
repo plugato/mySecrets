@@ -1,4 +1,4 @@
-// MySecrets (renderer) - Lista, grade e detalhes das entradas.
+// MySecrets (renderer) - Lista e detalhes das entradas.
 // Scripts clássicos carregados em ordem pelo index.html; compartilham o escopo global.
 
 const TYPE_ICONS = {
@@ -26,173 +26,63 @@ function entrySubtitle(entry) {
            (entry.type === 'note' ? tr('Nota segura') : '');
 }
 
-function entryTagsHTML(entry, max = 3) {
-    const tags = (entry.tags || []).filter(Boolean).slice(0, max);
-    if (tags.length === 0) return '';
-    return `<div class="card-tags">${tags.map(t => `<span class="card-tag">${escapeHtml(t)}</span>`).join('')}</div>`;
-}
-
-// Nova função: Criar card para vista de grade
-function createGridCard(entry) {
-    const card = document.createElement('div');
-    card.className = 'grid-card' + (entry.deletedAt ? ' trashed' : '');
-    card.dataset.id = entry.id;
-
-    const subtitle = entrySubtitle(entry);
-    const inTrash = !!entry.deletedAt;
-
-    // MFA vinculado a um login (para oferecer cópia rápida do código)
-    const linkedMfaEntry = (!inTrash && entry.type === 'login' && entry.linkedMfaId)
-        ? activeData().find(e => e.id === entry.linkedMfaId && e.type === 'mfa' && e.mfaSecret)
-        : null;
-
-    // Botões de cópia rápida, sem precisar abrir os detalhes
-    let quickCopyHTML = '';
-    if (!inTrash) {
-        if (entry.type === 'login' && entry.password) {
-            quickCopyHTML += `
-            <button class="grid-card-btn-secondary" data-action="copy-password" title="${escapeHtml(tr("Copiar senha"))}">
-                <span class="material-symbols-outlined">key</span>
-            </button>`;
-        }
-        if (linkedMfaEntry || (entry.type === 'mfa' && entry.mfaSecret)) {
-            quickCopyHTML += `
-            <button class="grid-card-btn-secondary" data-action="copy-mfa" title="${escapeHtml(tr("Copiar código MFA"))}">
-                <span class="material-symbols-outlined">pin</span>
-            </button>`;
-        }
-        if (entry.type === 'card' && entry.cardNumber) {
-            quickCopyHTML += `
-            <button class="grid-card-btn-secondary" data-action="copy-card" title="${escapeHtml(tr("Copiar número do cartão"))}">
-                <span class="material-symbols-outlined">credit_card</span>
-            </button>`;
-        }
-        if (entry.type === 'token' && entry.token) {
-            quickCopyHTML += `
-            <button class="grid-card-btn-secondary" data-action="copy-token" title="${escapeHtml(tr("Copiar token"))}">
-                <span class="material-symbols-outlined">content_copy</span>
-            </button>`;
-        }
+/** Cópia rápida na linha da lista: o segredo principal de cada tipo. */
+function quickCopy(entry) {
+    if (entry.deletedAt) return null;
+    if (entry.type === 'login' && entry.password) {
+        return { titulo: tr('Copiar senha'), copiar: () => copyToClipboard(entry.password, tr('Senha copiada')) };
     }
-
-    const footerHTML = inTrash ? `
-        <div class="grid-card-footer">
-            <button class="grid-card-btn" data-action="restore">
-                <span class="material-symbols-outlined">restore_from_trash</span>
-                ${escapeHtml(tr("Restaurar"))}
-            </button>
-            <button class="grid-card-btn-secondary btn-danger-hover" data-action="delete-forever" title="${escapeHtml(tr("Excluir definitivamente"))}">
-                <span class="material-symbols-outlined">delete_forever</span>
-            </button>
-        </div>
-    ` : `
-        <div class="grid-card-footer">
-            <button class="grid-card-btn" data-action="view">
-                <span class="material-symbols-outlined">visibility</span>
-                ${escapeHtml(tr("Ver Detalhes"))}
-            </button>
-            ${quickCopyHTML}
-            ${entry.type === 'passkey' ? '' : `<button class="grid-card-btn-secondary" data-action="edit" title="${escapeHtml(tr("Editar"))}">
-                <span class="material-symbols-outlined">edit</span>
-            </button>`}
-        </div>
-    `;
-
-    // eslint-disable-next-line no-unsanitized/property -- type/labels de tabela fixa; tags e rodapé escapados
-    card.innerHTML = `
-        <div class="grid-card-header">
-            <div class="grid-card-icon badge-${escapeHtml(entry.type)}">
-                <span class="material-symbols-outlined">${TYPE_ICONS[entry.type]}</span>
-            </div>
-            ${entry.favorite && !inTrash ? `<span class="material-symbols-outlined favorite-star" title="${escapeHtml(tr('Favorito'))}">star</span>` : ''}
-            <div class="grid-card-type">${inTrash ? tr('Na lixeira') : TYPE_LABELS[entry.type]}</div>
-        </div>
-        <div class="grid-card-content">
-            <h3>${escapeHtml(entry.title)}</h3>
-            ${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}
-            ${entryTagsHTML(entry)}
-        </div>
-        ${footerHTML}
-    `;
-
-    // Ações dos botões (sem handlers inline — bloqueados pela CSP)
-    const bind = (action, fn) => {
-        const btn = card.querySelector(`[data-action="${action}"]`);
-        if (btn) btn.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
-    };
-    bind('view', () => selectEntry(entry));
-    bind('edit', () => editEntry(entry.id));
-    bind('restore', () => restoreEntry(entry.id));
-    bind('delete-forever', () => deleteEntry(entry.id));
-
-    // Feedback visual: troca o ícone por um check por 1s após copiar
-    const flashCopied = (action) => {
-        const btn = card.querySelector(`[data-action="${action}"]`);
-        const icon = btn && btn.querySelector('.material-symbols-outlined');
-        if (!icon) return;
-        const original = icon.textContent;
-        icon.textContent = 'check';
-        btn.classList.add('copied');
-        setTimeout(() => {
-            icon.textContent = original;
-            btn.classList.remove('copied');
-        }, 1000);
-    };
-    bind('copy-password', () => {
-        copyToClipboard(entry.password, tr('Senha copiada'));
-        flashCopied('copy-password');
-    });
-    bind('copy-card', () => {
-        copyToClipboard(cardDigits(entry.cardNumber), tr('Número do cartão copiado'));
-        flashCopied('copy-card');
-    });
-    bind('copy-token', () => {
-        copyToClipboard(entry.token, tr('Token copiado'));
-        flashCopied('copy-token');
-    });
-    bind('copy-mfa', async () => {
-        const mfaEntry = entry.type === 'mfa' ? entry : linkedMfaEntry;
-        if (!mfaEntry) return;
-        try {
-            const result = await MFA.generate(mfaEntry);
-            copyToClipboard(result.code, tr('Código MFA copiado'));
-            flashCopied('copy-mfa');
-        } catch (error) {
-            console.error('Erro ao gerar código MFA:', error);
-        }
-    });
-
-    card.addEventListener('click', () => selectEntry(entry));
-
-    return card;
+    if (entry.type === 'token' && entry.token) {
+        return { titulo: tr('Copiar token'), copiar: () => copyToClipboard(entry.token, tr('Token copiado')) };
+    }
+    if (entry.type === 'card' && entry.cardNumber) {
+        return { titulo: tr('Copiar número do cartão'), copiar: () => copyToClipboard(cardDigits(entry.cardNumber), tr('Número do cartão copiado')) };
+    }
+    // HOTP fica de fora: o código depende do contador, que se avança nos detalhes
+    if (entry.type === 'mfa' && entry.mfaSecret && entry.mfaAlgorithm !== 'hotp') {
+        return {
+            titulo: tr('Copiar código MFA'),
+            copiar: async () => {
+                try {
+                    copyToClipboard((await MFA.generate(entry)).code, tr('Código MFA copiado'));
+                } catch (error) {
+                    console.error('Erro ao gerar código MFA:', error);
+                }
+            }
+        };
+    }
+    return null;
 }
 
-function createEntryElement(entry) {
+function createEntryElement(entry, temProblema = false) {
     const div = document.createElement('div');
     div.className = 'entry-item' + (entry.deletedAt ? ' trashed' : '');
     div.dataset.id = entry.id;
 
     const subtitle = entrySubtitle(entry);
+    const rapida = quickCopy(entry);
 
+    // Dois botões lado a lado (abrir e copiar): botão dentro de botão não é acessível
     // eslint-disable-next-line no-unsanitized/property -- ícone de tabela fixa; título e subtítulo escapados
     div.innerHTML = `
-        <div class="entry-item-icon badge-${escapeHtml(entry.type)}">
-            <span class="material-symbols-outlined">${TYPE_ICONS[entry.type]}</span>
-        </div>
-        <div class="entry-item-content">
-            <h3>${escapeHtml(entry.title)}</h3>
-            ${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}
-        </div>
-        ${entry.favorite && !entry.deletedAt ? `<span class="material-symbols-outlined favorite-star" title="${escapeHtml(tr('Favorito'))}">star</span>` : ''}
+        <button type="button" class="entry-open">
+            <span class="entry-item-icon badge-${escapeHtml(entry.type)}">
+                <span class="material-symbols-outlined">${TYPE_ICONS[entry.type]}</span>
+            </span>
+            <span class="entry-item-content">
+                <span class="entry-item-title">${escapeHtml(entry.title)}</span>
+                ${subtitle ? `<span class="entry-item-sub">${escapeHtml(subtitle)}</span>` : ''}
+            </span>
+            ${entry.favorite && !entry.deletedAt ? `<span class="material-symbols-outlined favorite-star" title="${escapeHtml(tr('Favorito'))}">star</span>` : ''}
+            ${temProblema ? `<span class="entry-alert" title="${escapeHtml(tr('Senha precisa de atenção'))}"><span class="sr-only">${escapeHtml(tr('Senha precisa de atenção'))}</span></span>` : ''}
+        </button>
+        ${rapida ? `<button type="button" class="entry-copy" title="${escapeHtml(rapida.titulo)}">
+            <span class="material-symbols-outlined">content_copy</span>
+        </button>` : ''}
     `;
 
-    div.addEventListener('click', () => selectEntry(entry));
-    // Teclado: a lista é navegável com Tab e abre com Enter/Espaço
-    div.tabIndex = 0;
-    div.setAttribute('role', 'button');
-    div.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectEntry(entry); }
-    });
+    div.querySelector('.entry-open').addEventListener('click', () => selectEntry(entry));
+    if (rapida) div.querySelector('.entry-copy').addEventListener('click', rapida.copiar);
 
     return div;
 }
@@ -200,30 +90,17 @@ function createEntryElement(entry) {
 async function selectEntry(entry) {
     selectedEntry = entry;
 
-    // Esconder vistas especiais e grade
+    // Esconder vistas especiais
     hideMFAOverview();
     hideHealthOverview();
-    const gridView = document.getElementById('grid-view');
-    if (gridView) {
-        gridView.style.display = 'none';
-    }
-    
-    // Atualizar seleção visual
-    document.querySelectorAll('.entry-item').forEach(item => {
-        item.classList.remove('active');
-    });
-    
-    const selectedElement = document.querySelector(`[data-id="${CSS.escape(String(entry.id))}"]`);
-    if (selectedElement) {
-        selectedElement.classList.add('active');
-    }
-    
+    markActiveEntry(entry.id);
+
     // Mostrar detalhes
     await renderEntryDetails(entry);
 }
 
 async function renderEntryDetails(entry) {
-    welcomeMessage.style.display = 'none';
+    hideEmptyPanel();
     hideHealthOverview();
     entryDetails.style.display = 'block';
 
@@ -237,22 +114,32 @@ async function renderEntryDetails(entry) {
         return `<button class="copy-btn" data-copy-idx="${copyValues.length - 1}">${label}</button>`;
     };
 
+    // Rótulo sem os dois-pontos (as chaves de tradução são compartilhadas com o formulário)
+    const rotulo = (texto) => escapeHtml(texto.replace(/:$/, ''));
+    // "Voltar" só faz falta quando a entrada foi aberta a partir de um painel
+    const vemDePainel = ['mfa', 'health'].includes(currentFilterType());
+    const alterada = entry.updatedAt || entry.createdAt;
+
     let detailsHTML = `
-        <div class="detail-header">
+        ${vemDePainel ? `
             <button class="btn-back" data-action="back">
                 <span class="material-symbols-outlined">arrow_back</span>
                 ${escapeHtml(tr("Voltar"))}
             </button>
-        </div>
-        <h2>
+        ` : ''}
+        <div class="detail-top">
             <span class="detail-type-icon badge-${escapeHtml(entry.type)}"><span class="material-symbols-outlined">${TYPE_ICONS[entry.type]}</span></span>
-            <span class="detail-title-text">${escapeHtml(entry.title)}</span>
+            <div class="detail-heading">
+                <h2>${escapeHtml(entry.title)}</h2>
+                <p>${TYPE_LABELS[entry.type]}${alterada ? `, ${escapeHtml(tr('alterado em {0}', { 0: new Date(alterada).toLocaleDateString(I18N.locale) }))}` : ''}</p>
+            </div>
             ${inTrash ? '' : `
                 <button class="favorite-btn ${entry.favorite ? 'active' : ''}" data-action="toggle-favorite" title="${entry.favorite ? tr('Remover dos favoritos') : tr('Marcar como favorito')}">
                     <span class="material-symbols-outlined">star</span>
                 </button>
+                ${entry.type === 'passkey' ? '' : `<button class="btn btn-secondary" data-action="edit">${escapeHtml(tr("Editar"))}</button>`}
             `}
-        </h2>
+        </div>
         ${(entry.tags || []).length ? `<div class="detail-tags">${entry.tags.map(t => `<span class="card-tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
         ${inTrash ? `
             <div class="trash-banner">
@@ -262,24 +149,13 @@ async function renderEntryDetails(entry) {
         ` : ''}
         <div class="detail-section">
     `;
+    const inicioCampos = detailsHTML.length;
 
     if (entry.type === 'login') {
-        if (entry.url) {
-            detailsHTML += `
-                <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("URL:"))}</span>
-                    <div class="detail-value">
-                        <span>${escapeHtml(entry.url)}</span>
-                        ${copyBtnHTML(entry.url)}
-                    </div>
-                </div>
-            `;
-        }
-
         if (entry.username) {
             detailsHTML += `
                 <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("Usuário:"))}</span>
+                    <span class="detail-label">${rotulo(tr("Usuário:"))}</span>
                     <div class="detail-value">
                         <span>${escapeHtml(entry.username)}</span>
                         ${copyBtnHTML(entry.username)}
@@ -291,10 +167,25 @@ async function renderEntryDetails(entry) {
         if (entry.password) {
             detailsHTML += `
                 <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("Senha:"))}</span>
+                    <span class="detail-label">${rotulo(tr("Senha:"))}</span>
                     <div class="detail-value">
-                        <span>••••••••</span>
+                        <span class="password-value" data-password>••••••••••••</span>
+                        <button class="reveal-btn" data-action="reveal-password" title="${escapeHtml(tr('Mostrar'))}">
+                            <span class="material-symbols-outlined">visibility</span>
+                        </button>
                         ${copyBtnHTML(entry.password)}
+                    </div>
+                </div>
+            `;
+        }
+
+        if (entry.url) {
+            detailsHTML += `
+                <div class="detail-row">
+                    <span class="detail-label">${rotulo(tr("URL:"))}</span>
+                    <div class="detail-value">
+                        <span>${escapeHtml(entry.url)}</span>
+                        ${copyBtnHTML(entry.url)}
                     </div>
                 </div>
             `;
@@ -307,7 +198,7 @@ async function renderEntryDetails(entry) {
                 const mfaResult = await MFA.generate(mfaEntry);
                 detailsHTML += `
                     <div class="detail-row detail-mfa-linked">
-                        <span class="detail-label">${escapeHtml(tr("2FA Vinculado:"))}</span>
+                        <span class="detail-label">${rotulo(tr("2FA Vinculado:"))}</span>
                         <div class="detail-value">
                             <span class="mfa-linked-title">${escapeHtml(mfaEntry.title)}</span>
                             <span class="totp-code" id="linked-mfa-code-${escapeHtml(entry.id)}">${mfaResult.code}</span>
@@ -333,13 +224,13 @@ async function renderEntryDetails(entry) {
 
             detailsHTML += `
                 <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("Algoritmo:"))}</span>
+                    <span class="detail-label">${rotulo(tr("Algoritmo:"))}</span>
                     <div class="detail-value">
                         <span>${algorithmLabel} (${escapeHtml(entry.mfaDigits || 6)} ${escapeHtml(tr("dígitos,"))} ${escapeHtml(String(entry.mfaHash || 'sha1').toUpperCase())})</span>
                     </div>
                 </div>
                 <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("Código"))} ${algorithmLabel}:</span>
+                    <span class="detail-label">${escapeHtml(tr("Código"))} ${algorithmLabel}</span>
                     <div class="detail-value">
                         <span class="totp-code" id="mfa-code-${escapeHtml(entry.id)}">${mfaResult.code}</span>
                         ${entry.mfaAlgorithm === 'totp' ?
@@ -358,7 +249,7 @@ async function renderEntryDetails(entry) {
             if (entry.mfaAlgorithm === 'totp') {
                 detailsHTML += `
                     <div class="detail-row">
-                        <span class="detail-label">${escapeHtml(tr("Período:"))}</span>
+                        <span class="detail-label">${rotulo(tr("Período:"))}</span>
                         <div class="detail-value">
                             <span>${escapeHtml(entry.mfaPeriod || 30)} segundos</span>
                         </div>
@@ -372,13 +263,13 @@ async function renderEntryDetails(entry) {
         const origem = { browser: tr('Navegador (extensão)'), android: tr('Android') }[p.createdBy] || p.createdBy || '';
         detailsHTML += `
             <div class="detail-row">
-                <span class="detail-label">${escapeHtml(tr("Site:"))}</span>
+                <span class="detail-label">${rotulo(tr("Site:"))}</span>
                 <div class="detail-value"><span>${escapeHtml(p.rpId)}</span></div>
             </div>`;
         if (p.userName) {
             detailsHTML += `
             <div class="detail-row">
-                <span class="detail-label">${escapeHtml(tr("Usuário:"))}</span>
+                <span class="detail-label">${rotulo(tr("Usuário:"))}</span>
                 <div class="detail-value">
                     <span>${escapeHtml(p.userName)}</span>
                     ${copyBtnHTML(p.userName)}
@@ -388,13 +279,13 @@ async function renderEntryDetails(entry) {
         if (p.userDisplayName && p.userDisplayName !== p.userName) {
             detailsHTML += `
             <div class="detail-row">
-                <span class="detail-label">${escapeHtml(tr("Nome:"))}</span>
+                <span class="detail-label">${rotulo(tr("Nome:"))}</span>
                 <div class="detail-value"><span>${escapeHtml(p.userDisplayName)}</span></div>
             </div>`;
         }
         detailsHTML += `
             <div class="detail-row">
-                <span class="detail-label">${escapeHtml(tr("Criada em:"))}</span>
+                <span class="detail-label">${rotulo(tr("Criada em:"))}</span>
                 <div class="detail-value"><span>${escapeHtml(entry.createdAt ? new Date(entry.createdAt).toLocaleString(I18N.locale) : '')}${origem ? ' · ' + escapeHtml(origem) : ''}</span></div>
             </div>
             <div class="detail-row">
@@ -403,9 +294,9 @@ async function renderEntryDetails(entry) {
             </div>`;
     } else if (entry.type === 'card') {
         // Número e códigos ficam ocultos; "Mostrar" revela só o número
-        const linha = (rotulo, conteudo) => `
+        const linha = (nome, conteudo) => `
             <div class="detail-row">
-                <span class="detail-label">${escapeHtml(rotulo)}</span>
+                <span class="detail-label">${rotulo(nome)}</span>
                 <div class="detail-value">${conteudo}</div>
             </div>`;
         const marca = CARD_BRANDS[entry.cardBrand] || '';
@@ -435,13 +326,13 @@ async function renderEntryDetails(entry) {
             const tokenIdx = copyValues.length - 1;
             detailsHTML += `
                 <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("Tipo de Token:"))}</span>
+                    <span class="detail-label">${rotulo(tr("Tipo de Token:"))}</span>
                     <div class="detail-value">
                         <span class="token-badge ${escapeHtml(entry.tokenType || 'other')}">${entry.tokenType ? escapeHtml(String(entry.tokenType).toUpperCase()) : tr('OUTRO')}</span>
                     </div>
                 </div>
                 <div class="detail-row">
-                    <span class="detail-label">${escapeHtml(tr("Token:"))}</span>
+                    <span class="detail-label">${rotulo(tr("Token:"))}</span>
                     <div class="detail-value token-display">
                         <div class="token-value" data-copy-idx="${tokenIdx}">${escapeHtml(entry.token)}</div>
                         <button class="copy-btn" style="margin-top: 0.5rem;" data-copy-idx="${tokenIdx}">${escapeHtml(tr("Copiar Token"))}</button>
@@ -457,7 +348,7 @@ async function renderEntryDetails(entry) {
 
                 detailsHTML += `
                     <div class="detail-row">
-                        <span class="detail-label">${escapeHtml(tr("Expiração:"))}</span>
+                        <span class="detail-label">${rotulo(tr("Expiração:"))}</span>
                         <div class="detail-value">
                             <span class="${isExpired ? 'token-expired' : 'token-valid'}">
                                 ${expiresDate.toLocaleDateString(I18N.locale)}
@@ -473,12 +364,16 @@ async function renderEntryDetails(entry) {
     if (entry.notes) {
         detailsHTML += `
             <div class="detail-row">
-                <span class="detail-label">${escapeHtml(tr("Notas:"))}</span>
+                <span class="detail-label">${rotulo(tr("Notas:"))}</span>
                 <div class="detail-value">
                     <span>${escapeHtml(entry.notes).replace(/\n/g, '<br>')}</span>
                 </div>
             </div>
         `;
+    }
+
+    if (!detailsHTML.slice(inicioCampos).trim()) {
+        detailsHTML += `<p class="detail-empty">${escapeHtml(tr('Nada preenchido ainda. Use Editar para completar.'))}</p>`;
     }
 
     detailsHTML += `
@@ -601,8 +496,10 @@ async function renderEntryDetails(entry) {
         </div>
     ` : `
         <div class="entry-actions">
-            ${entry.type === 'passkey' ? '' : `<button class="btn btn-primary" data-action="edit">${escapeHtml(tr("Editar"))}</button>`}
-            <button class="btn btn-danger" data-action="delete">${escapeHtml(tr("Excluir"))}</button>
+            <button class="btn-trash" data-action="delete">
+                <span class="material-symbols-outlined">delete</span>
+                ${escapeHtml(tr("Mover para a lixeira"))}
+            </button>
         </div>
     `;
 
@@ -632,13 +529,23 @@ async function renderEntryDetails(entry) {
             el.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
         });
     };
-    bindAction('back', () => backToGridView());
+    bindAction('back', () => backToPanel());
     bindAction('edit', () => editEntry(entry.id));
     bindAction('delete', () => deleteEntry(entry.id));
     bindAction('restore', () => restoreEntry(entry.id));
     bindAction('hotp-next', () => updateHOTPCounter(entry.id));
     bindAction('toggle-favorite', () => toggleFavorite(entry.id));
     bindAction('attach', () => attachFilesToEntry(entry.id));
+    bindAction('reveal-password', () => {
+        const el = entryDetails.querySelector('[data-password]');
+        const btn = entryDetails.querySelector('[data-action="reveal-password"]');
+        const mostrar = !el.classList.contains('revealed');
+        el.classList.toggle('revealed', mostrar);
+        el.textContent = mostrar ? entry.password : '••••••••••••';
+        btn.querySelector('.material-symbols-outlined').textContent = mostrar ? 'visibility_off' : 'visibility';
+        btn.title = mostrar ? tr('Ocultar') : tr('Mostrar');
+        btn.setAttribute('aria-label', btn.title);
+    });
     bindAction('reveal-card', () => {
         const el = entryDetails.querySelector('[data-card-number]');
         const btn = entryDetails.querySelector('[data-action="reveal-card"]');
@@ -690,8 +597,8 @@ async function toggleFavorite(entryId) {
     }
 }
 
-// Função para voltar à vista anterior (grade, MFA ou Saúde)
-function backToGridView() {
+// Volta ao painel de onde a entrada foi aberta (MFA, saúde ou a dica)
+function backToPanel() {
     selectedEntry = null;
 
     // Limpar todos os timers de detalhes antes de sair
@@ -700,21 +607,8 @@ function backToGridView() {
         window.detailTimers = {};
     }
 
-    entryDetails.style.display = 'none';
-
-    const filter = currentFilterType();
-    if (filter === 'mfa') {
-        showMFAOverview();
-    } else if (filter === 'health') {
-        showHealthOverview();
-    } else {
-        renderGridView();
-    }
-
-    // Remover seleção visual da sidebar
-    document.querySelectorAll('.entry-item').forEach(item => {
-        item.classList.remove('active');
-    });
+    markActiveEntry(null);
+    showEmptyPanel();
 }
 
 // Timer do MFA - Inicializar storage global de timers

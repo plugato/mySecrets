@@ -62,24 +62,14 @@ function copyToClipboard(text, label = tr('Copiado')) {
     const clearSeconds = getSettings().clipboardClearSeconds;
     window.electronAPI.copyToClipboard(text, clearSeconds);
 
-    // Feedback visual
-    const tooltip = document.createElement('div');
-    tooltip.textContent = clearSeconds > 0 ? tr("{0}! (limpa em {1}s)", { 0: label, 1: clearSeconds }) : `${label}!`;
-    tooltip.style.cssText = `
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        background: var(--success-color);
-        color: white;
-        padding: 0.5rem 1rem;
-        border-radius: 0.5rem;
-        z-index: 10000;
-        font-size: 0.9rem;
-    `;
-    
-    document.body.appendChild(tooltip);
-    setTimeout(() => document.body.removeChild(tooltip), 1000);
+    // Feedback visual (um aviso por vez)
+    document.querySelectorAll('.copy-toast').forEach(t => t.remove());
+    const toast = document.createElement('div');
+    toast.className = 'copy-toast';
+    toast.setAttribute('role', 'status');
+    toast.textContent = clearSeconds > 0 ? tr("{0}! (limpa em {1}s)", { 0: label, 1: clearSeconds }) : `${label}!`;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 1800);
 }
 
 function editEntry(entryId) {
@@ -118,15 +108,6 @@ async function deleteEntry(entryId) {
             updateEntryCounts();
             renderTagsSidebar();
             handleSearch();
-
-            // Limpar detalhes se a entrada excluída estava selecionada
-            if (selectedEntry?.id === entryId) {
-                selectedEntry = null;
-                entryDetails.style.display = 'none';
-                if (activeData().length === 0 && currentFilterType() !== 'trash') {
-                    welcomeMessage.style.display = 'block';
-                }
-            }
         } else {
             alert(tr('Erro ao excluir entrada'));
         }
@@ -151,11 +132,6 @@ async function restoreEntry(entryId) {
             updateEntryCounts();
             renderTagsSidebar();
             handleSearch();
-            if (selectedEntry?.id === entryId) {
-                selectedEntry = null;
-                entryDetails.style.display = 'none';
-                renderGridView();
-            }
         } else {
             alert(tr('Erro ao restaurar entrada'));
         }

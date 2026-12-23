@@ -25,7 +25,10 @@ function handleSearch() {
         baseData = trashedData();
     } else if (activeFilter === 'favorite') {
         baseData = activeData().filter(entry => entry.favorite);
-    } else if (activeFilter === 'all' || activeFilter === 'health') {
+    } else if (activeFilter === 'health') {
+        const { ids } = computeHealthIssues();
+        baseData = activeData().filter(entry => ids.has(entry.id));
+    } else if (activeFilter === 'all') {
         baseData = activeData();
     } else {
         baseData = activeData().filter(entry => entry.type === activeFilter);
@@ -69,25 +72,9 @@ function handleFilter(type) {
         window.detailTimers = {};
     }
 
-    // Esconder vistas especiais por padrão
-    entryDetails.style.display = 'none';
-    const gridView = document.getElementById('grid-view');
-
-    if (type === 'mfa') {
-        if (gridView) gridView.style.display = 'none';
-        hideHealthOverview();
-        showMFAOverview();
-    } else if (type === 'health') {
-        if (gridView) gridView.style.display = 'none';
-        welcomeMessage.style.display = 'none';
-        hideMFAOverview();
-        showHealthOverview();
-    } else {
-        hideMFAOverview();
-        hideHealthOverview();
-        // Reprocessar pesquisa com novo filtro
-        handleSearch();
-    }
+    // Refaz a lista com o novo filtro; o painel certo (MFA, saúde ou a dica)
+    // aparece por showEmptyPanel, já que nada está selecionado
+    handleSearch();
 
     // Atualizar contadores
     updateEntryCounts();
@@ -113,15 +100,11 @@ function updateEntryCounts() {
     Object.keys(counts).forEach(type => {
         const countElement = document.getElementById(`count-${type}`);
         if (countElement) {
-            countElement.textContent = counts[type];
+            // O alerta de saúde some quando não há problema
+            countElement.textContent = type === 'health' && !counts[type] ? '' : counts[type];
         }
     });
 
-    // Atualizar contador geral
-    if (entriesCount) {
-        const total = counts.all;
-        entriesCount.textContent = total === 1 ? tr('1 entrada') : tr('{0} entradas', { 0: total });
-    }
 }
 
 // ===== Tags na sidebar =====
@@ -250,6 +233,9 @@ async function runPwnedCheck() {
         pwnedState = { checkedAt: new Date().toISOString(), hashByPassword: new Map(), counts: new Map(), error: error.message };
     } finally {
         pwnedRunning = false;
+        // Senha vazada entra na contagem e na lista
+        updateEntryCounts();
+        if (currentFilterType() === 'health') handleSearch();
         renderHealthOverview();
     }
 }
@@ -282,11 +268,11 @@ function computeHealthIssues() {
     const { leaked } = pwnedEntries();
     const uniqueIssueIds = new Set([...reused, ...weak, ...old, ...leaked].map(e => e.id));
 
-    return { reused, reusedGroups, weak, old, leaked, total: uniqueIssueIds.size };
+    return { reused, reusedGroups, weak, old, leaked, ids: uniqueIssueIds, total: uniqueIssueIds.size };
 }
 
 function showHealthOverview() {
-    welcomeMessage.style.display = 'none';
+    hideEmptyPanel();
     entryDetails.style.display = 'none';
     const healthOverview = document.getElementById('health-overview');
     if (!healthOverview) return;
@@ -390,68 +376,93 @@ function renderHealthOverview() {
 // Funções de renderização
 function renderEntries() {
     entriesList.innerHTML = '';
-    
-    if (filteredData.length === 0) {
+    const total = filteredData.length;
+    entriesCount.textContent = total === 1 ? tr('1 entrada') : tr('{0} entradas', { 0: total });
+
+    if (total === 0) {
         const query = searchInput.value.trim();
-        const message = query ? 
-            tr('Nenhuma entrada encontrada para sua pesquisa') : 
+        const message = query ?
+            tr('Nenhuma entrada encontrada para sua pesquisa') :
             tr('Nenhuma entrada nesta categoria');
         // eslint-disable-next-line no-unsanitized/property -- mensagem constante
         entriesList.innerHTML = `
-            <div style="text-align: center; color: var(--text-secondary); padding: 2rem;">
-                <span class="material-symbols-outlined" style="font-size: 3rem; margin-bottom: 1rem; display: block; opacity: 0.5;">search_off</span>
+            <div class="list-empty">
+                <span class="material-symbols-outlined" aria-hidden="true">search_off</span>
                 <p>${message}</p>
             </div>
         `;
-        return;
     }
-    
+
+    const { ids } = computeHealthIssues();
     filteredData.forEach(entry => {
-        const entryElement = createEntryElement(entry);
-        entriesList.appendChild(entryElement);
+        entriesList.appendChild(createEntryElement(entry, ids.has(entry.id)));
     });
-    
-    // Atualizar seleção visual se houver entrada selecionada
-    if (selectedEntry && filteredData.find(e => e.id === selectedEntry.id)) {
-        const selectedElement = document.querySelector(`[data-id="${CSS.escape(String(selectedEntry.id))}"]`);
-        if (selectedElement) {
-            selectedElement.classList.add('active');
-        }
+
+    if (selectedEntry && filteredData.some(e => e.id === selectedEntry.id)) {
+        markActiveEntry(selectedEntry.id);
     } else {
-        // Se nenhuma entrada selecionada, mostrar vista de grade
         selectedEntry = null;
-        renderGridView();
+        showEmptyPanel();
     }
 }
 
-// Nova função: Renderizar vista de grade quando nenhuma entrada está selecionada
-function renderGridView() {
-    // Nas vistas especiais (MFA / Saúde) a grade não é usada
+/** Destaca na lista a entrada aberta. */
+function markActiveEntry(id) {
+    entriesList.querySelectorAll('.entry-item').forEach(item => {
+        const ativa = item.dataset.id === String(id);
+        item.classList.toggle('active', ativa);
+        const btn = item.querySelector('.entry-open');
+        if (ativa) btn.setAttribute('aria-current', 'true');
+        else btn.removeAttribute('aria-current');
+    });
+}
+
+function hideEmptyPanel() {
+    welcomeMessage.style.display = 'none';
+    document.getElementById('select-hint').style.display = 'none';
+}
+
+/** Painel da direita sem entrada selecionada: MFA, saúde, boas-vindas ou a dica. */
+function showEmptyPanel() {
+    hideEmptyPanel();
+    hideMFAOverview();
+    hideHealthOverview();
+    entryDetails.style.display = 'none';
+
     const filter = currentFilterType();
-    if (filter === 'mfa' || filter === 'health') {
-        const existingGrid = document.getElementById('grid-view');
-        if (existingGrid) existingGrid.style.display = 'none';
+    if (filter === 'mfa') { showMFAOverview(); return; }
+    if (filter === 'health') { showHealthOverview(); return; }
+
+    if (activeData().length === 0 && filter !== 'trash') {
+        welcomeMessage.style.display = 'flex';
         return;
     }
 
-    welcomeMessage.style.display = 'none';
-    entryDetails.style.display = 'none';
-    
-    // Criar ou mostrar container de grade
-    let gridView = document.getElementById('grid-view');
-    if (!gridView) {
-        gridView = document.createElement('div');
-        gridView.id = 'grid-view';
-        gridView.className = 'grid-view';
-        document.querySelector('.content').appendChild(gridView);
-    }
-    
-    gridView.style.display = 'grid';
-    gridView.innerHTML = '';
-    
-    // Renderizar cards em grade
-    filteredData.forEach(entry => {
-        const card = createGridCard(entry);
-        gridView.appendChild(card);
+    const { total } = computeHealthIssues();
+    document.getElementById('select-hint-health').style.display = total ? '' : 'none';
+    document.getElementById('select-hint-health-text').textContent = total === 1
+        ? tr('1 senha precisa de atenção')
+        : tr('{0} senhas precisam de atenção', { 0: total });
+    document.getElementById('select-hint').style.display = 'flex';
+}
+
+/** Setas na lista e na pesquisa; Enter na pesquisa abre o primeiro resultado. */
+function setupListKeyboard() {
+    const botoes = () => [...entriesList.querySelectorAll('.entry-open')];
+    searchInput.addEventListener('keydown', (e) => {
+        const primeiro = botoes()[0];
+        if (!primeiro) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); primeiro.focus(); }
+        else if (e.key === 'Enter') { e.preventDefault(); primeiro.click(); }
+    });
+    entriesList.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const lista = botoes();
+        const linha = e.target.closest('.entry-item');
+        const i = linha ? lista.indexOf(linha.querySelector('.entry-open')) : -1;
+        if (i < 0) return;
+        e.preventDefault();
+        if (e.key === 'ArrowUp' && i === 0) searchInput.focus();
+        else lista[Math.min(lista.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))].focus();
     });
 }

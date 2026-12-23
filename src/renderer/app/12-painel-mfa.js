@@ -4,7 +4,7 @@
 // Funções de Visualização MFA
 function showMFAOverview() {
     // Esconder outras visualizações
-    welcomeMessage.style.display = 'none';
+    hideEmptyPanel();
     entryDetails.style.display = 'none';
     
     // Mostrar visualização MFA

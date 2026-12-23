@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Desktop: new three-column layout (navigation, entry list, details). The list uses the full window height, and each row has a quick-copy button and a dot when the password needs attention (weak, reused, old or leaked).
+- Desktop: entry details show the username first, copy buttons are aligned to the right, and passwords can be revealed.
+- Desktop: settings open one section at a time. "Import" moved to Settings > Backup and import.
+- Desktop: with nothing selected, the right panel shows the password health alert and the keyboard shortcuts, instead of a second copy of the list.
+- Desktop: arrow keys move through the list, and Enter in the search box opens the first result.
+
+### Fixed
+- Desktop: fonts and icons are bundled with the app. Without internet, icons showed up as text, and the app called Google Fonts every time it opened.
+- Desktop: the MFA and Password Health views now filter the list too, instead of keeping the previous category.
+- Desktop: the narrow window no longer pushes buttons off the screen.
+
 ## [2.8.4] - 2026-12-21
 
 ### Fixed

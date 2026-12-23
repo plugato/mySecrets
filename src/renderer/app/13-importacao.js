@@ -461,7 +461,7 @@ async function handleImportEntries() {
 
             // Se não havia entradas antes, remover mensagem de boas-vindas
             if (currentData.length === entriesToImport.length) {
-                welcomeMessage.style.display = 'none';
+                hideEmptyPanel();
                 if (entriesToImport.length > 0) {
                     selectEntry(entriesToImport[0]);
                 }

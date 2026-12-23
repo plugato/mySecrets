@@ -144,7 +144,9 @@ function setupEventListeners() {
     
     // Tela principal
     addEntryBtn.addEventListener('click', () => openEntryModal());
-    importEntriesBtn.addEventListener('click', openImportModal);
+    importEntriesBtn.addEventListener('click', () => { closeModals(); openImportModal(); });
+    document.getElementById('select-hint-health').addEventListener('click', () => handleFilter('health'));
+    setupListKeyboard();
     lockBtn.addEventListener('click', lockApp);
     themeToggleBtn.addEventListener('click', toggleThemeMenu);
     document.querySelectorAll('.theme-option').forEach(option => {
@@ -165,6 +167,8 @@ function setupEventListeners() {
     // Filtros
     filterBtns.forEach(btn => {
         btn.addEventListener('click', () => handleFilter(btn.dataset.type));
+        // Na janela estreita só o ícone aparece
+        btn.title = btn.children[1].textContent;
     });
     
     // Modal
