@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-23
+
 ### Added
 - Desktop: import passwords from Chrome, Edge, Brave, Opera, Firefox, Safari, 1Password (`.1pux` and `.csv`), LastPass, Dashlane, NordPass, KeePass, KeePassXC, RoboForm, Enpass and the Bitwarden `.csv`. Any CSV with recognizable column names also works. 2FA codes become linked MFA entries and unknown columns become custom fields.
 
